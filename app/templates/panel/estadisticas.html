@@ -41,6 +41,8 @@
 <tr><th>Promedio de respuestas (1–5)</th><td class="num">{{ resumen.promedios_mclean.promedio if resumen.promedios_mclean.promedio is not none else '—' }}</td><td></td></tr>
 </tbody></table></div></div>
 
+{% with cargas=resumen.cargas, mostrar_mediciones=true %}{% include "panel/_carga_interna.html" %}{% endwith %}
+
 <div class="seccion-titulo"><h2>Tendencias por fecha con reportes</h2></div>
 {% if tendencias %}
 <div class="split">

@@ -222,13 +222,13 @@ def test_revision_guard_accepts_only_current_schema(db):
 
     from app.database import verificar_revision_esquema
 
-    with pytest.raises(RuntimeError, match="c6d8e9f102ab"):
+    with pytest.raises(RuntimeError, match="d7e9f103bc24"):
         verificar_revision_esquema(db.bind)
     db.execute(text("CREATE TABLE alembic_version (version_num varchar(32) PRIMARY KEY)"))
     db.execute(text("INSERT INTO alembic_version VALUES ('e8a4f670c11d')"))
     db.commit()
-    with pytest.raises(RuntimeError, match="c6d8e9f102ab"):
+    with pytest.raises(RuntimeError, match="d7e9f103bc24"):
         verificar_revision_esquema(db.bind)
-    db.execute(text("UPDATE alembic_version SET version_num = 'c6d8e9f102ab'"))
+    db.execute(text("UPDATE alembic_version SET version_num = 'd7e9f103bc24'"))
     db.commit()
     verificar_revision_esquema(db.bind)

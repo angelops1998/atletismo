@@ -61,6 +61,7 @@
             síntomas: {{ 'Sí' if parte.sintomas_enfermedad else 'No' }};
             detalle: {{ parte.detalle_sintomas or '—' }}.
         </div></div>
+        <div class="campo"><div class="lbl">Duración total (minutos)</div><div class="ayuda">{{ parte.duracion_total_min if parte.duracion_total_min is not none else "No registrado" }}</div></div>
         <div class="campo"><div class="lbl">RPE diario</div><div class="ayuda">{{ parte.rpe_diario if parte.rpe_diario is not none else "No registrado" }}</div></div>
         <div class="campo"><div class="lbl">Tipo diario</div><div class="ayuda">{{ parte.tipo_entrenamiento_diario or "—" }}</div></div>
         <div class="campo"><div class="lbl">Comentarios</div><div class="ayuda">{{ parte.comentarios or '—' }}</div></div>
@@ -139,15 +140,20 @@
             </div>
             <div id="bloque-entrenamiento" class="condicional {{ 'abierto' if entreno == 'si' }}">
                 <label for="tipo_entrenamiento_diario">Tipo de entrenamiento (obligatorio si entrenaste)</label>
-                <select name="tipo_entrenamiento_diario" id="tipo_entrenamiento_diario">
+                <select name="tipo_entrenamiento_diario" id="tipo_entrenamiento_diario" data-requerido-condicional>
                     <option value="">Elegí una opción</option>
                     {% for codigo, etiqueta in session_types %}<option value="{{ codigo }}" {{ 'selected' if dato('tipo_entrenamiento_diario')|trim == codigo }}>{{ etiqueta }}</option>{% endfor %}
                 </select>
-                <label for="rpe_diario">Esfuerzo percibido diario · RPE (1–10)</label>
-                <select name="rpe_diario" id="rpe_diario" data-requerido-condicional {{ 'required' if entreno == 'si' }}>
+                <label for="rpe_diario">Valoración sesión RPE 1-10 (obligatorio si entrenaste)</label>
+                <select name="rpe_diario" id="rpe_diario" data-requerido-condicional>
                     <option value="">Elegí una opción</option>
                     {% for valor in range(1, 11) %}<option value="{{ valor }}" {{ 'selected' if dato('rpe_diario')|trim == valor|string }}>{{ valor }}</option>{% endfor %}
                 </select>
+                <label for="duracion_total_min">Duración total del entrenamiento (minutos, obligatorio si entrenaste)</label>
+                <input type="number" id="duracion_total_min" name="duracion_total_min" min="1" max="1440" step="1"
+                       inputmode="numeric" data-requerido-condicional aria-describedby="ayuda-duracion"
+                       value="{{ dato('duracion_total_min') }}">
+                <p class="ayuda" id="ayuda-duracion">Incluí calentamiento, descansos, trabajo principal y vuelta a la calma. Enteros entre 1 y 1440 minutos.</p>
                 {% if parte and parte.rpe_diario is none %}<p class="ayuda">RPE diario: No registrado.</p>{% endif %}
                 {% if parte and parte.sesiones %}<p class="ayuda">Las sesiones registradas anteriormente se conservan.</p>{% endif %}
             </div>

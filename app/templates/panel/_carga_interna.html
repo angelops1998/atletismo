@@ -1,0 +1,28 @@
+{% from "_graficos.html" import linea %}
+<div class="card">
+    <div class="card-head"><h3>Carga interna diaria · RPE-sesión</h3></div>
+    <div class="card-body">
+        <p>RPE diario × duración total (minutos) = carga diaria (UA). Las sesiones históricas se muestran aparte y no se suman a esta carga.</p>
+        <h4>Evolución de la carga diaria (UA)</h4>
+        {{ linea(cargas.grafico) }}
+        <p class="apunte">Un corte indica mediciones incompletas o fechas sin parte. En estadísticas, cada punto suma los atletas seleccionados solo si todos tienen medición. Descanso registrado equivale a 0 UA.</p>
+        <h4>Carga semanal acumulada (lunes a domingo)</h4>
+        <p class="apunte">Solo se considera el período consultado. Semanas recortadas, días sin parte o entrenamientos sin medición completa dejan el total incompleto.</p>
+        {% for semana in cargas.semanas %}
+        <p>{{ semana.desde|fecha_corta }} – {{ semana.hasta|fecha_corta }}:
+            {% if semana.total is none %}<strong>Incompleta</strong> · {{ semana.medidos }}/{{ semana.esperados }} días-atleta medidos
+            {% else %}<strong>{{ semana.total }} UA</strong>{% endif %}</p>
+        {% else %}<p>No hay semanas para resumir.</p>{% endfor %}
+    </div>
+    {% if mostrar_mediciones %}
+    <div class="tabla-scroll"><table>
+        <thead><tr><th>Fecha</th><th>Atleta</th><th>RPE diario</th><th>Duración total (min)</th><th>Carga diaria (UA)</th></tr></thead>
+        <tbody>{% for r in cargas.registros %}<tr>
+            <td>{{ r.fecha|fecha_corta }}</td><td>{{ r.nombre }}</td>
+            <td>{{ r.rpe_diario if r.rpe_diario is not none else 'No registrado' }}</td>
+            <td>{{ r.duracion_total_min if r.duracion_total_min is not none else 'No registrado' }}</td>
+            <td>{{ r.carga if r.carga is not none else 'No calculada' }}</td>
+        </tr>{% else %}<tr><td colspan="5">Sin partes en el período.</td></tr>{% endfor %}</tbody>
+    </table></div>
+    {% endif %}
+</div>

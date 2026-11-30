@@ -233,6 +233,7 @@ def serialize_parte(parte: ParteDiaria) -> dict[str, Any]:
         "entreno_hoy": bool(parte.entreno_hoy),
         "tipo_entrenamiento_diario": parte.tipo_entrenamiento_diario,
         "rpe_diario": parte.rpe_diario,
+        "duracion_total_min": parte.duracion_total_min,
         "sessions": sesiones,
         "entrenamiento_principal": ({
             k: getattr(parte.entrenamiento_principal, k)
@@ -377,14 +378,11 @@ def carga_sesion(duracion_min: int, rpe: int) -> int:
 
 
 def carga_diaria(parte: Optional[ParteDiaria]) -> Optional[int]:
-    """Carga almacenada, o None si falta el parte o no se midió el entrenamiento."""
-    if not parte:
+    """Carga diaria Foster; no convierte ni suma sesiones históricas."""
+    from .carga_interna import carga_medida
+    if parte is None:
         return None
-    if not parte.entreno_hoy:
-        return 0
-    if not parte.sesiones:
-        return None
-    return sum(int(s.carga_sesion or 0) for s in (parte.sesiones or []))
+    return carga_medida(parte.entreno_hoy, parte.rpe_diario, parte.duracion_total_min)
 
 
 @dataclass
@@ -417,6 +415,7 @@ def aggregate_week_reported(
         r = by_fecha.get(d)
         if not r:
             cargas[d.isoformat()] = None  # missing != 0
+            total = None
             continue
         cd = carga_diaria(r)
         cargas[d.isoformat()] = cd
@@ -763,6 +762,10 @@ def save_daily_record(
         if contrato_sesiones == "tipo_diario":
             wellness["rpe_diario"] = (
                 _to_int(payload.get("rpe_diario"), name="RPE diario", min_v=1, max_v=10, required=True)
+                if wellness["entreno_hoy"] else None
+            )
+            wellness["duracion_total_min"] = (
+                _to_int(payload.get("duracion_total_min"), name="Duración total", min_v=1, max_v=1440, required=True)
                 if wellness["entreno_hoy"] else None
             )
             tipo = payload.get("tipo_entrenamiento_diario")

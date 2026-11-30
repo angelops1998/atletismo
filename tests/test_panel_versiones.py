@@ -99,8 +99,8 @@ def test_estadisticas_corta_fechas_ausentes_y_cuenta_sesiones(client, db, monkey
     entrar(client, teacher)
     response = client.get("/estadisticas", params={"desde": DIA.isoformat(), "hasta": (DIA + timedelta(days=4)).isoformat()})
     assert response.status_code == 200
-    assert graficos[6][0] == [None, None, 1.0, None, 1.0]
-    assert graficos[6][1]["segmentos"] == []
+    assert any(valores == [None, None, 1.0, None, 1.0] and resultado["segmentos"] == []
+               for valores, resultado in graficos)
     assert "Sesiones realizadas por tipo" in response.text
     assert "Estructuras principales planificadas" in response.text
     for etiqueta in ("Aeróbico · 1", "Láctico · 1", "Velocidad · 1", "Fuerza · 1"):

@@ -152,6 +152,7 @@ def test_full_chain_preserves_schema_history_and_existing_flow(isolated_connecti
     _upgrade("a82d51f4c930", conn, monkeypatch)
     _upgrade("b395c7281e4a", conn, monkeypatch)
     _upgrade("c6d8e9f102ab", conn, monkeypatch)
+    _upgrade("d7e9f103bc24", conn, monkeypatch)
     # Existing service can update historical rows while preserving omitted sessions.
     with Session(bind=conn, join_transaction_mode="create_savepoint") as db:
         record, token, _ = svc.get_today_state(db, 1, date(2026, 11, 23))

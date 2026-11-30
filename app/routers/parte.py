@@ -354,6 +354,7 @@ def _parse_mclean_form(form, parte):
     payload.update(version_cuestionario="mclean_1_5", molestia_zona=_parse_zonas(form.get("molestia_zona", "")))
     for name in ("hay_molestia", "sintomas_enfermedad", "entreno_hoy"):
         payload[name] = _parse_bool(form.get(name))
+    payload["duracion_total_min"] = form.get("duracion_total_min", "")
     payload["rpe_diario"] = form.get("rpe_diario", "")
     payload["tipo_entrenamiento_diario"] = form.get("tipo_entrenamiento_diario", "")
     return payload, [], errors

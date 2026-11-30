@@ -11,6 +11,15 @@ from sqlalchemy.orm import Session, selectinload
 from ..models.parte_diaria import ParteDiaria
 from ..models.sesion_entrenamiento import SesionEntrenamiento
 from ..models.user import User
+from .carga_interna import resumen_carga
+from . import grafico
+
+
+def _cargas(registros, atletas, desde, hasta):
+    result = resumen_carga(registros, atletas, desde, hasta)
+    result["grafico"] = grafico.linea(result["serie"], minimo=0, alto=125)
+    return result
+
 
 _CARGA = (
     selectinload(ParteDiaria.entrenamiento_principal),
@@ -110,6 +119,9 @@ def resumen_diario_atleta(
     campos = [campo for campo, _ in INDICADORES] + [campo for campo, _ in INDICADORES_MCLEAN] + ["mclean_suma", "mclean_promedio", "horas_sueno"]
     query = db.query(
         ParteDiaria.fecha.label("fecha"),
+        ParteDiaria.atleta_id.label("atleta_id"),
+        ParteDiaria.rpe_diario.label("rpe_diario"),
+        ParteDiaria.duracion_total_min.label("duracion_total_min"),
         ParteDiaria.version_cuestionario.label("version_cuestionario"),
         *[getattr(ParteDiaria, campo).label(campo) for campo, _ in INDICADORES_MCLEAN],
         ParteDiaria.sueno_calidad.label("sueno_calidad"),
@@ -198,6 +210,7 @@ def resumen_diario_atleta(
         "sesiones": resumen_por_estado(True),
         "sesiones_descanso": resumen_por_estado(False),
         "observaciones": observaciones,
+        "cargas": _cargas(observaciones, [atleta_id], desde or (fechas[0] if fechas else None), hasta or (fechas[-1] if fechas else None)),
         "series": series,
     }
 
@@ -305,7 +318,11 @@ def resumen_reportes(reportes: list[ParteDiaria], atletas: list[User], desde: da
             "no_entreno": sum(1 for r in rows if not r.entreno_hoy),
         })
 
+    nombres = {a.id: a.nombre for a in atletas}
     return {
+        "cargas": _cargas([dict(fecha=r.fecha, atleta_id=r.atleta_id, nombre=nombres.get(r.atleta_id, ""),
+                                 entreno_hoy=r.entreno_hoy, rpe_diario=r.rpe_diario, duracion_total_min=r.duracion_total_min)
+                            for r in reportes], [a.id for a in atletas], desde, hasta),
         "total_reportes": len(reportes),
         "atletas_con_reporte": len(por_atleta),
         "atletas_sin_reporte": max(0, len(atletas) - len(por_atleta)),

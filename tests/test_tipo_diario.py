@@ -22,7 +22,7 @@ def test_semana_entrenamiento_sin_medicion_no_es_cero(db):
     assert pd.carga_diaria(None) is None and pd.carga_diaria(unmeasured) is None
     result = pd.aggregate_week_reported(db, athlete.id, monday)
     assert result.dias_con_entreno == 2 and result.dias_reportados == 3
-    assert result.cargas_diarias[monday.isoformat()] == 999
+    assert result.cargas_diarias[monday.isoformat()] is None
     assert result.cargas_diarias[(monday + timedelta(days=1)).isoformat()] is None
     assert result.cargas_diarias[(monday + timedelta(days=2)).isoformat()] == 0
     assert result.cargas_diarias[(monday + timedelta(days=3)).isoformat()] is None

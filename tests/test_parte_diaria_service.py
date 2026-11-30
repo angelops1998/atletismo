@@ -393,9 +393,9 @@ class TestAggregation:
         svc.save_daily_record(db, atleta_id=atleta.id, payload=_payload(entreno_hoy=False), fecha=date(2026, 11, 4))
         agg = svc.aggregate_week_reported(db, atleta.id, lunes)
         assert agg.dias_reportados == 2
-        assert agg.carga_semanal == 270
+        assert agg.carga_semanal is None
         assert agg.cargas_diarias[date(2026, 11, 2).isoformat()] is None  # missing
-        assert agg.cargas_diarias[date(2026, 11, 3).isoformat()] == 270
+        assert agg.cargas_diarias[date(2026, 11, 3).isoformat()] is None
         assert agg.cargas_diarias[date(2026, 11, 4).isoformat()] == 0  # reported no training
 
 
