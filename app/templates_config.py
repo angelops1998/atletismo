@@ -7,6 +7,7 @@ import hashlib
 from .tiempo import ahora, hoy
 from .config import get_settings
 from .services.bienestar import color_total
+from .services.parte_diaria import carga_diaria
 
 _RAIZ = Path(__file__).resolve().parent
 
@@ -112,6 +113,7 @@ templates.env.globals["club"] = get_settings()
 # El color de un total de bienestar (chips, avatares, KPI) sale de los umbrales
 # del servicio, no de números escritos en cada plantilla.
 templates.env.globals["color_bienestar"] = color_total
+templates.env.globals["carga_diaria"] = carga_diaria
 # El filtro se llama «monto» y no «pesos»: el club cobra en bolivianos, y un
 # nombre que dice otra moneda es de las cosas que después nadie se anima a tocar.
 templates.env.filters["monto"] = monto_filter

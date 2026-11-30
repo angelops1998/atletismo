@@ -41,6 +41,8 @@
 <tr><th>Promedio de respuestas (1–5)</th><td class="num">{{ resumen.promedios_mclean.promedio if resumen.promedios_mclean.promedio is not none else '—' }}</td><td></td></tr>
 </tbody></table></div></div>
 
+{% with cargas=resumen.cargas, mostrar_mediciones=true %}{% include "panel/_carga_interna.html" %}{% endwith %}
+
 <div class="seccion-titulo"><h2>Tendencias por fecha con reportes</h2></div>
 {% if tendencias %}
 <div class="split">
@@ -66,6 +68,7 @@
         {% endfor %}
         {% endif %}
         <p class="apunte">Los minutos y cargas se agrupan por tipo de duración; se usa la carga almacenada.</p>
+        <p><strong>RPE diario (1–10)</strong>: {{ resumen.rpe_diario_promedio if resumen.rpe_diario_promedio is not none else 'No registrado' }} · promedio de {{ resumen.rpe_diario_registrados }} partes con RPE · {{ resumen.rpe_diario_sin_registro }} entrenamientos sin RPE registrado.</p>
         <p><strong>Tipos de entrenamiento diarios</strong></p>
         <div class="item-chips">{% for tipo, etiqueta in [('aerobico', 'Aeróbico'), ('lactico', 'Láctico'), ('velocidad', 'Velocidad'), ('fuerza', 'Fuerza')] %}<span class="chip">{{ etiqueta }} · {{ resumen.tipos_diarios.get(tipo, 0) }}</span>{% endfor %}</div>
         <p><strong>Sesiones realizadas por tipo (históricas)</strong></p>

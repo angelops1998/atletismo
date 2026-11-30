@@ -53,6 +53,8 @@ MOLESTIA_ZONAS = (
 class ParteDiaria(Base):
     __tablename__ = "partes_diarios"
     __table_args__ = (
+        CheckConstraint("duracion_total_min IS NULL OR duracion_total_min BETWEEN 1 AND 1440", name="ck_partes_duracion_total_min"),
+        CheckConstraint("rpe_diario IS NULL OR rpe_diario BETWEEN 1 AND 10", name="ck_partes_rpe_diario"),
         CheckConstraint("tipo_entrenamiento_diario IS NULL OR tipo_entrenamiento_diario IN ('aerobico','lactico','velocidad','fuerza')", name="ck_partes_tipo_entrenamiento_diario"),
         UniqueConstraint("atleta_id", "fecha", name="uq_parte_diaria_atleta_fecha"),
         Index("ix_partes_diarios_atleta_fecha", "atleta_id", "fecha"),
@@ -128,6 +130,8 @@ class ParteDiaria(Base):
 
     comentarios = Column(Text, nullable=True)
     entreno_hoy = Column(Boolean, nullable=False)
+    duracion_total_min = Column(Integer, nullable=True)
+    rpe_diario = Column(Integer, nullable=True)
     tipo_entrenamiento_diario = Column(String(16), nullable=True)
 
     enviado = Column(

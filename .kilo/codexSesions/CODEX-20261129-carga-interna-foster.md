@@ -1,0 +1,11 @@
+# Duración total y carga interna diaria
+
+- Base eb9e08f, rama codex/rpe-diario. Se conservaron la validación posterior y todos los archivos locales preexistentes; .env.example quedó fuera de la tarea.
+- Se añade duracion_total_min nullable (1–1440), migración aditiva d7e9f103bc24 posterior a c6d8e9f102ab y control de revisión actualizado. Sin rellenos ni conversiones históricas.
+- Al entrenar se exigen tipo, RPE y duración; al descansar los tres quedan NULL. Se conserva la sección C y se incluye la definición de duración total. Sin JavaScript, los campos condicionales permanecen visibles y opcionales en HTML; la obligatoriedad se comprueba en el servidor.
+- Carga diaria calculada RPE × minutos, sin columna redundante ni suma de sesiones históricas. Entrenamientos incompletos: No calculada; descanso declarado: 0 UA. Duración y RPE participan en las huellas de concurrencia.
+- Ficha y estadísticas: duración, RPE, carga, evolución con cortes y semanas lunes–domingo. Solo siete días medidos por atleta permiten un total definitivo; ausencias, mediciones incompletas o semanas recortadas se identifican como Incompleta. Las cargas de sesiones se mantienen aparte.
+- Pruebas focalizadas: primera tanda 127 aprobadas y un fallo por posición fija de un gráfico; se corrigió la prueba. Tandas posteriores de 68 y 64 aprobadas (con solapamiento), más 15 pruebas nuevas aprobadas en su ejecución inicial. La última selección excluyó 17 pruebas ajenas. No se repitió la suite completa. Advertencia existente de Starlette/httpx.
+- PostgreSQL 16.16 portable: SHA-256 verificado; clúster nuevo, PID/directorio contrastados, puerto efímero de loopback y rol sin privilegios globales. Pasaron migración/conservación/rangos, Alembic real hasta head, rechazo del arranque en c6d8e9f102ab y aceptación de d7e9f103bc24; servicio con carga 360 UA, errores 422, descanso NULL y conflictos 409 por RPE o duración. El servidor quedó detenido; artefactos temporales fuera del repositorio.
+- git diff --check y sintaxis JavaScript: correctos. Sin cambios de producción, Render o Supabase. Solo commit local; sin push, merge ni despliegue.
+- Auditoría: revisar NULL/rangos, definición de duración total, no doble conteo, semanas incompletas, controles de concurrencia y conservación histórica. Sin bloqueos funcionales detectados.

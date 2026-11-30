@@ -20,7 +20,7 @@ def data(client, **kwargs):
             "mclean_dolor_muscular": "3", "mclean_estres": "2", "mclean_animo": "1",
             "horas_sueno": "7.5", "hay_molestia": "si", "molestia_zona": "rodillas",
             "molestia_dolor": "4", "afecta_entrenamiento": "1", "sintomas_enfermedad": "si",
-            "detalle_sintomas": "tos", "comentarios": "algo", "entreno_hoy": "si", "tipo_entrenamiento_diario": "aerobico",
+            "detalle_sintomas": "tos", "comentarios": "algo", "entreno_hoy": "si", "rpe_diario": "6", "duracion_total_min": "60", "tipo_entrenamiento_diario": "aerobico",
             "sesion_id": ["", ""], "sesion_tipo": ["aerobico", "lactico"],
             "sesion_minutos": ["30", "40"], "sesion_rpe": ["5", "7"]}
     body.update(kwargs)

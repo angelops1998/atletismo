@@ -14,6 +14,10 @@
     var grupo = document.getElementsByName(input.name);
     function sincronizar() {
       bloque.classList.toggle("abierto", input.checked);
+      bloque.querySelectorAll("[data-requerido-condicional]").forEach(function (campo) {
+        campo.required = input.checked;
+        campo.disabled = !input.checked;
+      });
     }
     Array.prototype.forEach.call(grupo, function (otro) {
       otro.addEventListener("change", sincronizar);

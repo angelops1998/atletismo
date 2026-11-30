@@ -88,7 +88,7 @@ def test_new_sessions_main_minutes_without_planning(db):
         payload=payload(entreno_hoy=True, sessions=[session(), session(orden=2, duracion_min=20, rpe=8)]))
     assert result.ok and result.parte.entrenamiento_principal is None
     assert [(s.tipo_duracion, s.carga_sesion) for s in result.parte.sesiones] == [("trabajo_principal", 180), ("trabajo_principal", 160)]
-    assert svc.carga_diaria(result.parte) == 340
+    assert svc.carga_diaria(result.parte) is None  # Historical sessions are not total-duration measurements.
 
 
 def test_historical_session_load_and_planning_preserved(db):

@@ -89,6 +89,8 @@
 <span class="chip">Promedio de respuestas: {{ resumen_diario.promedios.mclean_promedio if resumen_diario.promedios.mclean_promedio is not none else '—' }}/5</span>
 </div></div>
 
+{% with cargas=resumen_diario.cargas, mostrar_mediciones=false %}{% include "panel/_carga_interna.html" %}{% endwith %}
+
 <div class="seccion-titulo"><h2>Evolución diaria</h2></div>
 {% if resumen_diario.reportes %}
 <div class="split">
@@ -135,6 +137,9 @@
                 <span class="chip">Horas de sueño: {{ '%.1f'|format(r.horas_sueno) }}</span>
             </div>
 
+            <p>RPE diario: {{ r.rpe_diario if r.rpe_diario is not none else "No registrado" }}</p>
+            <p>Duración total registrada: {{ r.duracion_total_min ~ ' min' if r.duracion_total_min is not none else "No registrado" }}</p>
+            {% set carga = carga_diaria(r) %}<p>Carga diaria (UA): {{ carga if carga is not none else "No calculada" }}</p>
             {% if r.tipo_entrenamiento_diario %}<p>Tipo diario: {{ dict(aerobico='Aeróbico', lactico='Láctico', velocidad='Velocidad', fuerza='Fuerza')[r.tipo_entrenamiento_diario] }}</p>{% endif %}
             <div class="seccion-titulo"><h3>Entrenamiento principal planificado</h3></div>
             {% if r.entrenamiento_principal %}
