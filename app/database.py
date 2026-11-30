@@ -58,7 +58,7 @@ class Base(DeclarativeBase):
     pass
 
 
-ESQUEMA_REQUERIDO = "b395c7281e4a"
+ESQUEMA_REQUERIDO = "c6d8e9f102ab"
 
 
 def verificar_revision_esquema(db_engine):

@@ -61,6 +61,7 @@
             síntomas: {{ 'Sí' if parte.sintomas_enfermedad else 'No' }};
             detalle: {{ parte.detalle_sintomas or '—' }}.
         </div></div>
+        <div class="campo"><div class="lbl">RPE diario</div><div class="ayuda">{{ parte.rpe_diario if parte.rpe_diario is not none else "No registrado" }}</div></div>
         <div class="campo"><div class="lbl">Tipo diario</div><div class="ayuda">{{ parte.tipo_entrenamiento_diario or "—" }}</div></div>
         <div class="campo"><div class="lbl">Comentarios</div><div class="ayuda">{{ parte.comentarios or '—' }}</div></div>
         <div class="campo"><div class="lbl">Sesiones históricas conservadas</div>
@@ -142,6 +143,12 @@
                     <option value="">Elegí una opción</option>
                     {% for codigo, etiqueta in session_types %}<option value="{{ codigo }}" {{ 'selected' if dato('tipo_entrenamiento_diario')|trim == codigo }}>{{ etiqueta }}</option>{% endfor %}
                 </select>
+                <label for="rpe_diario">Esfuerzo percibido diario · RPE (1–10)</label>
+                <select name="rpe_diario" id="rpe_diario" data-requerido-condicional {{ 'required' if entreno == 'si' }}>
+                    <option value="">Elegí una opción</option>
+                    {% for valor in range(1, 11) %}<option value="{{ valor }}" {{ 'selected' if dato('rpe_diario')|trim == valor|string }}>{{ valor }}</option>{% endfor %}
+                </select>
+                {% if parte and parte.rpe_diario is none %}<p class="ayuda">RPE diario: No registrado.</p>{% endif %}
                 {% if parte and parte.sesiones %}<p class="ayuda">Las sesiones registradas anteriormente se conservan.</p>{% endif %}
             </div>
         </div>

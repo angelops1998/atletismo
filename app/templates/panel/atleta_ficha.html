@@ -135,6 +135,7 @@
                 <span class="chip">Horas de sueño: {{ '%.1f'|format(r.horas_sueno) }}</span>
             </div>
 
+            <p>RPE diario: {{ r.rpe_diario if r.rpe_diario is not none else "No registrado" }}</p>
             {% if r.tipo_entrenamiento_diario %}<p>Tipo diario: {{ dict(aerobico='Aeróbico', lactico='Láctico', velocidad='Velocidad', fuerza='Fuerza')[r.tipo_entrenamiento_diario] }}</p>{% endif %}
             <div class="seccion-titulo"><h3>Entrenamiento principal planificado</h3></div>
             {% if r.entrenamiento_principal %}
