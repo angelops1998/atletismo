@@ -9,7 +9,7 @@ bien.
 Todas las funciones devuelven coordenadas ya escaladas a un viewBox fijo, así el
 template solo tiene que interpolar strings.
 """
-from datetime import date
+from datetime import date, timedelta
 from typing import Sequence, Optional
 
 ANCHO = 600
@@ -32,6 +32,21 @@ def _escala(valores: Sequence[Optional[float]]) -> tuple[float, float]:
         return minimo - 1, maximo + 1
     aire = (maximo - minimo) * 0.15
     return minimo - aire, maximo + aire
+
+
+def calendario_observado(fechas: Sequence[date]) -> list[date]:
+    """Fechas de observación más un marcador fechado por cada intervalo ausente."""
+    calendario = []
+    for fecha in fechas:
+        if calendario and (fecha - calendario[-1]).days > 1:
+            calendario.append(calendario[-1] + timedelta(days=1))
+        calendario.append(fecha)
+    return calendario
+
+
+def linea_diaria(por_fecha, **opciones) -> dict:
+    fechas = calendario_observado(sorted(por_fecha))
+    return linea([por_fecha.get(fecha) for fecha in fechas], fechas=fechas, **opciones)
 
 
 def linea(valores: Sequence[Optional[float]], *, ancho: int = ANCHO, alto: int = ALTO,

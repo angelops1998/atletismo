@@ -18,7 +18,7 @@ from ..models.user import User
 from ..models.marca import Marca
 from ..models.pago import Pago
 from ..models.asistencia import Asistencia
-from ..services import cobranza, grafico, pruebas, seguimiento_diario
+from ..services import cobranza, grafico, pruebas, resumen_marcas, seguimiento_diario
 from ..tiempo import hoy, lunes_actual, fecha_razonable
 
 router = APIRouter(prefix="/atletas", tags=["atletas"])
@@ -305,16 +305,11 @@ async def ficha(atleta_id: int, request: Request, db: Session = Depends(get_db))
     if pagina < 1 or pagina > 100_000:
         raise HTTPException(status_code=422, detail="El número de página está fuera del rango permitido.")
     por_pagina = 20
-    reportes_diarios, total_reportes_diarios = seguimiento_diario.historial_atleta(
+    reportes_diarios, total_reportes_diarios, pagina, paginas_diarias = seguimiento_diario.historial_atleta(
         db, atleta.id, desde=desde, hasta=hasta, pagina=pagina, por_pagina=por_pagina)
-    paginas_diarias = max(1, (total_reportes_diarios + por_pagina - 1) // por_pagina)
-    pagina = min(pagina, paginas_diarias)
-    if pagina > 1 and not reportes_diarios:
-        reportes_diarios, total_reportes_diarios = seguimiento_diario.historial_atleta(
-            db, atleta.id, desde=desde, hasta=hasta, pagina=pagina, por_pagina=por_pagina)
 
     resumen_diario = seguimiento_diario.resumen_diario_atleta(
-        db, atleta.id, desde=desde, hasta=hasta)
+        db, atleta.id, atleta=atleta, desde=desde, hasta=hasta)
     campos_graficos_diarios = {
         "sueno_calidad": ("Calidad del sueño", 1, 10, "escala 1–10"),
         "fatiga": ("Fatiga", 1, 10, "escala 1–10"),
@@ -329,33 +324,13 @@ async def ficha(atleta_id: int, request: Request, db: Session = Depends(get_db))
     }
     graficos_diarios = {
         campo: grafico.linea(resumen_diario["series"][campo], minimo=minimo,
-                             maximo=maximo, alto=125)
+                             maximo=maximo, alto=125, fechas=resumen_diario["fechas_serie"])
         for campo, (_, minimo, maximo, _) in campos_graficos_diarios.items()
     }
     marcas = (db.query(Marca).filter(Marca.atleta_id == atleta.id)
               .order_by(Marca.fecha.desc(), Marca.id.desc()).all())
 
-    # Las marcas agrupadas por prueba, con la mejor de cada una: es como el
-    # profesor las lee ("¿cómo viene en 100?"), no como una lista cronológica.
-    por_prueba = {}
-    for m in marcas:
-        por_prueba.setdefault(m.prueba, []).append(m)
-    resumen_pruebas = []
-    for clave, lista_marcas in por_prueba.items():
-        valores = [m.valor for m in lista_marcas]
-        cronologico = sorted(lista_marcas, key=lambda m: m.fecha)
-        resumen_pruebas.append({
-            "clave": clave,
-            "nombre": pruebas.nombre(clave),
-            "mejor": pruebas.mejor(clave, valores),
-            "ultima": cronologico[-1],
-            "cantidad": len(lista_marcas),
-            "marcas": cronologico,
-            "grafico": grafico.linea([float(m.valor) for m in cronologico], alto=130),
-            "progreso": pruebas.progreso_pct(
-                clave, cronologico[-1].valor, cronologico[0].valor) if len(cronologico) > 1 else None,
-        })
-    resumen_pruebas.sort(key=lambda r: r["ultima"].fecha, reverse=True)
+    resumen_pruebas = resumen_marcas.por_prueba(marcas)
 
     asistencias = (db.query(Asistencia).filter(Asistencia.atleta_id == atleta.id)
                    .order_by(Asistencia.fecha.desc()).limit(30).all())

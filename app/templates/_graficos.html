@@ -2,23 +2,26 @@
 {# Macros que dibujan los SVG. Los puntos vienen calculados de services/grafico.py:
    acá solo se interpolan, así el template no hace matemática. #}
 
-{% macro _fmt_eje(v) -%}
+{% macro _fmt_eje(v, decimales=none) -%}
 {%- if v is none -%}—
+{%- elif decimales is not none -%}{{ ('%.' ~ decimales ~ 'f')|format(v) }}
 {%- elif v == (v|int) -%}{{ v|int }}
 {%- else -%}{{ '%.1f'|format(v) }}
 {%- endif -%}
 {%- endmacro %}
 
-{% macro linea(g, etiqueta_min='', etiqueta_max='', rango=false, nombre='', unidad='') %}
+{% macro linea(g, etiqueta_min='', etiqueta_max='', rango=false, nombre='', unidad='', decimales=none) %}
 {% set hay_datos = g.tiene_datos if g.tiene_datos is defined else (g.puntos|select|list|length > 0) %}
 {% if hay_datos %}
-{% set titulo_aria = (nombre or 'Gráfico de línea') ~ (' (' ~ unidad ~ ')' if unidad else '') ~ '. Escala de ' ~ _fmt_eje(g.min) ~ ' a ' ~ _fmt_eje(g.max) ~ ('. Período: ' ~ etiqueta_min ~ ' a ' ~ etiqueta_max if etiqueta_min and etiqueta_max else '') %}
+{% set etiqueta_min = etiqueta_min or (g.fecha_min|fecha if g.fecha_min is defined and g.fecha_min else '') %}
+{% set etiqueta_max = etiqueta_max or (g.fecha_max|fecha if g.fecha_max is defined and g.fecha_max else '') %}
+{% set titulo_aria = (nombre or 'Gráfico de línea') ~ (' (' ~ unidad ~ ')' if unidad else '') ~ '. Escala de ' ~ _fmt_eje(g.min, decimales) ~ ' a ' ~ _fmt_eje(g.max, decimales) ~ ('. Período: ' ~ etiqueta_min ~ ' a ' ~ etiqueta_max if etiqueta_min and etiqueta_max else '') %}
 <figure class="grafico">
     <div class="grafico-marco">
         <div class="grafico-eje-y" aria-hidden="true">
-            <span>{{ _fmt_eje(g.max) }}</span>
-            {% if g.medio is defined %}<span>{{ _fmt_eje(g.medio) }}</span>{% endif %}
-            <span>{{ _fmt_eje(g.min) }}</span>
+            <span>{{ _fmt_eje(g.max, decimales) }}</span>
+            {% if g.medio is defined %}<span>{{ _fmt_eje(g.medio, decimales) }}</span>{% endif %}
+            <span>{{ _fmt_eje(g.min, decimales) }}</span>
         </div>
         <div class="grafico-lienzo">
             <svg viewBox="0 0 {{ g.ancho }} {{ g.alto }}" role="img" aria-label="{{ titulo_aria }}">
@@ -36,7 +39,7 @@
                 <circle class="g-punto {{ 'g-punto-cero' if es_cero else '' }}"
                         cx="{{ p.x }}" cy="{{ p.y }}"
                         r="{{ (4.2 if g.solo_puntos else 3.2) if es_cero else (3.8 if g.solo_puntos else 2.8) }}">
-                    <title>{% if p.fecha is defined %}{{ p.fecha|fecha }} · {% endif %}{{ _fmt_eje(p.valor) }}{{ ' ' ~ unidad if unidad else '' }}</title>
+                    <title>{% if p.fecha is defined %}{{ p.fecha|fecha }} · {% endif %}{{ p.etiqueta if p.etiqueta is defined else _fmt_eje(p.valor, decimales) ~ (' ' ~ unidad if unidad else '') }}</title>
                 </circle>
                 {% endif %}{% endfor %}
             </svg>
@@ -45,7 +48,7 @@
     <figcaption class="grafico-pie">
         <span>{{ etiqueta_min or ('Unidad: ' ~ unidad if unidad else 'Inicio de serie') }}</span>
         <span class="grafico-pie-centro">
-            {% if rango %}de {{ _fmt_eje(g.min) }} a {{ _fmt_eje(g.max) }}{% if unidad %} {{ unidad }}{% endif %}
+            {% if rango %}de {{ _fmt_eje(g.min, decimales) }} a {{ _fmt_eje(g.max, decimales) }}{% if unidad %} {{ unidad }}{% endif %}
             {% elif unidad %}{{ unidad }}{% endif %}
         </span>
         <span>{{ etiqueta_max or ('Orden cronológico' if not g.tiene_fechas|default(false) else '') }}</span>

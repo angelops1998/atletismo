@@ -90,6 +90,12 @@
 <span class="chip">Promedio de respuestas: {{ resumen_diario.promedios.mclean_promedio if resumen_diario.promedios.mclean_promedio is not none else '—' }}/5</span>
 </div></div>
 
+{% if resumen_diario.cobertura.esperados is not none %}
+<p class="apunte">Cobertura desde el alta en el padrón activo · {{ resumen_diario.cobertura.registrados }}/{{ resumen_diario.cobertura.esperados }} días calendario.</p>
+{% else %}
+<p class="apunte">Cobertura desconocida sin alta registrada o fuera del padrón activo actual.</p>
+{% endif %}
+<p class="apunte">RPE diario medio · {{ resumen_diario.indicadores.rpe_diario_promedio if resumen_diario.indicadores.rpe_diario_promedio is not none else '—' }} ({{ resumen_diario.indicadores.rpe_diario_registrados }} entrenamientos con RPE).</p>
 {% with cargas=resumen_diario.cargas, mostrar_mediciones=false %}{% include "panel/_carga_interna.html" %}{% endwith %}
 
 <div class="seccion-titulo"><h2>Evolución diaria</h2></div>
@@ -212,7 +218,7 @@
         </div>
     </div>
     <div class="card-body">
-        {% if r.marcas|length > 1 %}{{ linea(r.grafico, r.marcas[0].fecha|fecha_corta, r.marcas[-1].fecha|fecha_corta, rango=true, nombre=r.nombre) }}{% endif %}
+        {% if r.marcas|length > 1 %}{{ linea(r.grafico, r.marcas[0].fecha|fecha_corta, r.marcas[-1].fecha|fecha_corta, rango=true, nombre=r.nombre, unidad=r.unidad, decimales=r.decimales) }}{% endif %}
         {% call tabla_responsiva('Marcas en ' ~ r.nombre) %}
             <table>
                 <thead><tr><th>Fecha</th><th>Marca</th><th>Viento</th><th>Dónde</th><th></th></tr></thead>

@@ -304,8 +304,8 @@ def test_costo_de_ficha_no_crece_por_cada_parte_diario(client, db, contar_consul
 
 def test_estadisticas_filtra_fechas_y_agrega_solo_reportes_diarios(client, db):
     profe = crear_usuario(db, username="profe", role="profesor")
-    uno = crear_usuario(db, username="uno", full_name="Atleta Uno")
-    dos = crear_usuario(db, username="dos", full_name="Atleta Dos")
+    uno = crear_usuario(db, username="uno", full_name="Atleta Uno", fecha_alta=date(2026, 11, 14))
+    dos = crear_usuario(db, username="dos", full_name="Atleta Dos", fecha_alta=date(2026, 11, 14))
     dia = date(2026, 11, 14)
     crear_parte(db, dos.id, date(2026, 11, 9), animo=1)
     actual = crear_reporte(db, uno.id, dia, sueno_calidad=10, fatiga=8,

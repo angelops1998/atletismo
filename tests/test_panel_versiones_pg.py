@@ -2,8 +2,7 @@
 from datetime import date, timedelta
 import pytest
 from app.models import EntrenamientoPrincipal, ParteDiaria, SesionEntrenamiento, User
-from app.routers.estadisticas import _serie_con_cortes
-from app.services.grafico import linea
+from app.services.grafico import linea_diaria
 from app.services import seguimiento_diario as sd
 from test_parte_diaria_concurrency_pg import pg_engine, pg_session_factory, tracked, _create_user
 from test_mclean_migracion_pg import isolated_connection
@@ -67,9 +66,9 @@ def test_pg_resumen_reportes_periodo_mixto_y_cortes(pg_session_factory, tracked)
         assert summary["distribuciones_mclean"]["mclean_sueno"][1] == 1
         assert summary["tendencia"][0]["sueno_calidad"] == 10
         assert summary["tendencia"][0]["mclean_sueno"] == 1
-        series = _serie_con_cortes(summary["tendencia"], "mclean_sueno")
-        assert series == [1.0, None, 3.0]
-        assert linea(series)["segmentos"] == []
+        grafico = linea_diaria({fila["fecha"]: fila["mclean_sueno"] for fila in summary["tendencia"]})
+        assert [p and p["valor"] for p in grafico["puntos"]] == [1.0, None, 3.0]
+        assert grafico["segmentos"] == []
         groups = summary["sesiones"]["por_tipo"]
         assert (groups["no_especificada"]["minutos"], groups["no_especificada"]["carga"]) == (40, 999)
         assert (groups["trabajo_principal"]["minutos"], groups["trabajo_principal"]["carga"]) == (30, 150)
@@ -137,8 +136,9 @@ def test_pg_migrado_tipos_realizados_planificacion_y_periodo_mixto(isolated_conn
         assert summary["promedios_mclean"]["promedio"] == 3
         for campo, expected in (("sueno_calidad", [10.0, None, 8.0]),
                                 ("mclean_sueno", [1.0, None, 3.0])):
-            series = _serie_con_cortes(summary["tendencia"], campo)
-            assert series == expected and linea(series)["segmentos"] == []
+            grafico = linea_diaria({fila["fecha"]: fila[campo] for fila in summary["tendencia"]})
+            assert [p and p["valor"] for p in grafico["puntos"]] == expected
+            assert grafico["segmentos"] == []
         groups = summary["sesiones"]["por_tipo"]
         assert (groups["no_especificada"]["minutos"], groups["no_especificada"]["carga"]) == (40, 999)
         assert (groups["trabajo_principal"]["minutos"], groups["trabajo_principal"]["carga"]) == (120, 600)

@@ -100,6 +100,11 @@ def unidad(clave: str) -> str:
     return p[3] if p else ""
 
 
+def decimales(clave: str) -> int:
+    prueba = _POR_CLAVE.get(clave)
+    return prueba[5] if prueba else 2
+
+
 def menor_es_mejor(clave: str) -> bool:
     p = _POR_CLAVE.get(clave)
     return p[4] if p else True
@@ -162,21 +167,21 @@ def formatear(clave: str, valor) -> str:
     if valor is None:
         return "—"
     p = _POR_CLAVE.get(clave)
-    decimales = p[5] if p else 2
+    precision = decimales(clave)
     u = p[3] if p else ""
     v = Decimal(str(valor))
     if u == "s" and v >= 60:
         # Ancho de los segundos con el cero adelante: "05.30" o "05".
-        ancho = decimales + 3 if decimales else 2
+        ancho = precision + 3 if precision else 2
         minutos_totales = int(v // 60)
         segundos = v - (minutos_totales * 60)
         if minutos_totales >= 60:
             horas, minutos = divmod(minutos_totales, 60)
-            return f"{horas}:{minutos:02d}:{segundos:0{ancho}.{decimales}f}"
-        return f"{minutos_totales}:{segundos:0{ancho}.{decimales}f}"
+            return f"{horas}:{minutos:02d}:{segundos:0{ancho}.{precision}f}"
+        return f"{minutos_totales}:{segundos:0{ancho}.{precision}f}"
     if u == "pts":
         return f"{int(v):,} pts".replace(",", ".")
-    return f"{v:.{decimales}f} {u}".strip()
+    return f"{v:.{precision}f} {u}".strip()
 
 
 def mejor(clave: str, valores: list):

@@ -8,23 +8,10 @@ from sqlalchemy.orm import Session
 from ..templates_config import templates
 from ..database import get_db
 from ..auth import get_current_profesor
-from ..models.user import User
 from ..services import grafico, seguimiento_diario
 from ..tiempo import hoy
 
 router = APIRouter(prefix="/estadisticas", tags=["estadisticas"])
-
-
-def _serie_con_cortes(tendencias, campo):
-    """Corta la línea cuando faltan días, sin rellenar el período completo."""
-    valores = []
-    anterior = None
-    for dia in tendencias:
-        if anterior is not None and (dia["fecha"] - anterior).days > 1:
-            valores.append(None)
-        valores.append(dia[campo])
-        anterior = dia["fecha"]
-    return valores
 
 
 @router.get("", response_class=HTMLResponse)
@@ -41,9 +28,7 @@ async def estadisticas(request: Request, db: Session = Depends(get_db)):
     if desde > hasta:
         raise HTTPException(status_code=422, detail="La fecha inicial no puede ser posterior a la final.")
 
-    atletas = (db.query(User)
-               .filter(User.role == "atleta", User.is_active.is_(True))
-               .order_by(User.full_name, User.username).all())
+    atletas = seguimiento_diario.seleccionar_atletas(db)
     reportes = seguimiento_diario.reportes_del_periodo(db, desde, hasta, [a.id for a in atletas])
     resumen = seguimiento_diario.resumen_reportes(reportes, atletas, desde, hasta)
 
@@ -59,7 +44,7 @@ async def estadisticas(request: Request, db: Session = Depends(get_db)):
     }
     tendencias = resumen["tendencia"]
     graficos = {
-        campo: grafico.linea(_serie_con_cortes(tendencias, campo), minimo=0 if campo == "horas_sueno" else (5 if campo == "mclean_suma" else 1),
+        campo: grafico.linea_diaria({d["fecha"]: d[campo] for d in tendencias}, minimo=0 if campo == "horas_sueno" else (5 if campo == "mclean_suma" else 1),
                              maximo=24 if campo == "horas_sueno" else (25 if campo == "mclean_suma" else (5 if campo.startswith("mclean_") else 10)), ancho=500, alto=120)
         for campo in campos_grafico
     }

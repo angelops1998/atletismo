@@ -78,7 +78,7 @@
 {% if resumen_pruebas %}
 {% for r in resumen_pruebas %}
 {% call tarjeta(r.nombre, chip='Mejor: ' ~ pruebas.formatear(r.clave, r.mejor), tono_chip='tartan') %}
-    {% if r.marcas|length > 1 %}{{ linea(r.grafico, r.marcas[0].fecha|fecha_corta, r.marcas[-1].fecha|fecha_corta, rango=true, nombre=r.nombre) }}{% endif %}
+    {% if r.marcas|length > 1 %}{{ linea(r.grafico, r.marcas[0].fecha|fecha_corta, r.marcas[-1].fecha|fecha_corta, rango=true, nombre=r.nombre, unidad=r.unidad, decimales=r.decimales) }}{% endif %}
     {% call tabla_responsiva('Marcas en ' ~ r.nombre) %}
         <table>
             <thead><tr><th scope="col">Fecha</th><th scope="col">Marca</th><th scope="col">Dónde</th></tr></thead>

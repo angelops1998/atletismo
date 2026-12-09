@@ -100,7 +100,7 @@ def test_graficos_sin_deformacion_con_ceros_ausencias_y_sin_fechas_inventadas(cl
     assert vacio["tiene_datos"] is False
 
 
-def test_estadisticas_no_inventa_fechas_en_graficos_sin_fechas(client, db):
+def test_estadisticas_muestra_fechas_reales_del_grafico(client, db):
     profe = crear_usuario(db, username="profe_stat", role="profesor")
     atleta = crear_usuario(db, username="atleta_stat")
     dia = date(2026, 11, 14)
@@ -116,7 +116,8 @@ def test_estadisticas_no_inventa_fechas_en_graficos_sin_fechas(client, db):
 
     html = client.get("/estadisticas", params={"desde": dia.isoformat(), "hasta": dia.isoformat()}).text
     assert 'preserveAspectRatio="none"' not in html
-    assert "Orden cronológico" in html
+    assert "Orden cronológico" not in html
+    assert "14 de noviembre" in html
 
 
 def test_formularios_parte_sin_mojibake_y_con_labels(client, db):

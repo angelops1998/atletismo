@@ -28,12 +28,12 @@
     <div class="kpi">
         <div class="valor">{{ total_atletas }}</div>
         <div class="etiqueta">Atletas activos</div>
-        <div class="detalle">denominador del padrón</div>
+        <div class="detalle">padrón actual al corte por alta</div>
     </div>
     <div class="kpi {{ 'kpi-ok' if cargados == total_atletas and total_atletas else 'kpi-atencion' }}">
         <div class="valor">{{ cargados }}/{{ total_atletas }}</div>
         <div class="etiqueta">Partes diarios enviados</div>
-        <div class="detalle">para {{ fecha|fecha_corta }}</div>
+        <div class="detalle">para {{ fecha|fecha_corta }}{% if sin_alta_conocida %} · {{ sin_alta_conocida }} sin fecha de alta{% endif %}</div>
     </div>
     <div class="kpi {{ 'kpi-atencion' if sin_cargar else '' }}">
         <div class="valor">{{ sin_cargar|length }}</div>

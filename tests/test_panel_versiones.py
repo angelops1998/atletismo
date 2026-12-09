@@ -72,10 +72,7 @@ def test_same_day_mixed_group_averages_are_separate(db):
     assert summary["filas_atletas"][0]["sesiones_por_tipo"]["trabajo_principal"]["cantidad"] == 0
 
 
-def test_estadisticas_corta_fechas_ausentes_y_cuenta_sesiones(client, db, monkeypatch):
-    from app.routers import estadisticas
-    from app.services.grafico import linea
-
+def test_estadisticas_corta_fechas_ausentes_y_cuenta_sesiones(client, db):
     teacher = crear_usuario(db, username="profe_cortes", role="profesor")
     athlete = crear_usuario(db, username="atleta_cortes")
     old = parte(db, athlete, DIA)
@@ -85,22 +82,12 @@ def test_estadisticas_corta_fechas_ausentes_y_cuenta_sesiones(client, db, monkey
         db.add(SesionEntrenamiento(parte_diaria_id=new.id, orden=index, tipo_entrenamiento=tipo,
             tipo_duracion="trabajo_principal", duracion_min=10, rpe=5, carga_sesion=50))
     db.commit()
-    tendencias = sd.resumen_reportes([old, new, another], [athlete], DIA, DIA + timedelta(days=4))["tendencia"]
-    assert estadisticas._serie_con_cortes(tendencias, "mclean_sueno") == [None, None, 1.0, None, 1.0]
-    assert linea(estadisticas._serie_con_cortes(tendencias, "mclean_sueno"))["segmentos"] == []
-    consecutivos = [{"fecha": DIA, "valor": 1}, {"fecha": DIA + timedelta(days=1), "valor": 2}]
-    assert len(linea(estadisticas._serie_con_cortes(consecutivos, "valor"))["segmentos"]) == 1
-    graficos = []
-    def registrar(valores, **kwargs):
-        resultado = linea(valores, **kwargs)
-        graficos.append((valores, resultado))
-        return resultado
-    monkeypatch.setattr(estadisticas.grafico, "linea", registrar)
     entrar(client, teacher)
     response = client.get("/estadisticas", params={"desde": DIA.isoformat(), "hasta": (DIA + timedelta(days=4)).isoformat()})
     assert response.status_code == 200
-    assert any(valores == [None, None, 1.0, None, 1.0] and resultado["segmentos"] == []
-               for valores, resultado in graficos)
+    serie = response.context["graficos"]["mclean_sueno"]
+    assert [p and p["valor"] for p in serie["puntos"]] == [None, None, 1.0, None, 1.0]
+    assert serie["segmentos"] == []
     assert "Sesiones realizadas por tipo" in response.text
     assert "Estructuras principales planificadas" in response.text
     for etiqueta in ("Aeróbico · 1", "Láctico · 1", "Velocidad · 1", "Fuerza · 1"):

@@ -6,10 +6,9 @@ from sqlalchemy.orm import Session
 from ..templates_config import templates
 from ..database import get_db
 from ..auth import get_current_user, get_current_profesor
-from ..models.user import User
 from ..models.asistencia import Asistencia
 from ..models.marca import Marca
-from ..services import cobranza, evolucion_atleta, grafico, pruebas, seguimiento_diario
+from ..services import cobranza, evolucion_atleta, pruebas, resumen_marcas, seguimiento_diario
 from ..tiempo import hoy
 
 router = APIRouter(tags=["panel"])
@@ -25,9 +24,7 @@ async def panel(request: Request, db: Session = Depends(get_db)):
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
-    atletas = (db.query(User)
-               .filter(User.role == "atleta", User.is_active.is_(True))
-               .order_by(User.full_name, User.username).all())
+    atletas = seguimiento_diario.seleccionar_atletas(db, fecha_hasta=fecha)
     reportes = seguimiento_diario.reportes_de_fecha(db, fecha, [a.id for a in atletas])
     por_atleta = {r.atleta_id: r for r in reportes}
     sin_cargar = [a for a in atletas if a.id not in por_atleta]
@@ -38,6 +35,7 @@ async def panel(request: Request, db: Session = Depends(get_db)):
         "user": user,
         "fecha": fecha,
         "total_atletas": len(atletas),
+        "sin_alta_conocida": sum(a.fecha_alta is None for a in atletas),
         "reportes": reportes,
         "atletas_por_id": {a.id: a for a in atletas},
         "cargados": len(reportes),
@@ -94,16 +92,7 @@ async def mis_datos(request: Request, db: Session = Depends(get_db), dias: str =
 
     marcas = (db.query(Marca).filter(Marca.atleta_id == user.id)
               .order_by(Marca.fecha, Marca.id).all())
-    por_prueba: dict[str, list] = {}
-    for m in marcas:
-        por_prueba.setdefault(m.prueba, []).append(m)
-    resumen_pruebas = [{
-        "clave": clave,
-        "nombre": pruebas.nombre(clave),
-        "mejor": pruebas.mejor(clave, [m.valor for m in lista]),
-        "marcas": lista,
-        "grafico": grafico.linea([float(m.valor) for m in lista], alto=130, fechas=[m.fecha for m in lista]),
-    } for clave, lista in por_prueba.items()]
+    resumen_pruebas = resumen_marcas.por_prueba(marcas)
 
     asistencias = db.query(Asistencia).filter(Asistencia.atleta_id == user.id).all()
 

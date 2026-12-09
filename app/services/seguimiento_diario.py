@@ -5,20 +5,83 @@ from collections import Counter, defaultdict
 from datetime import date
 from statistics import mean
 
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, selectinload
 
 from ..models.parte_diaria import ParteDiaria
 from ..models.sesion_entrenamiento import SesionEntrenamiento
 from ..models.user import User
-from .carga_interna import resumen_carga
+from ..tiempo import hoy
+from .carga_interna import carga_medida, resumen_carga, total_completo
 from . import grafico
 
 
-def _cargas(registros, atletas, desde, hasta):
-    result = resumen_carga(registros, atletas, desde, hasta)
-    result["grafico"] = grafico.linea(result["serie"], minimo=0, alto=125)
+def _cargas(registros, atletas, desde, hasta, *, altas=None):
+    result = resumen_carga(registros, atletas, desde, hasta, altas=altas)
+    result["grafico"] = grafico.linea(result["serie"], fechas=result["fechas_serie"], minimo=0, alto=125)
     return result
+
+
+def seleccionar_atletas(db: Session, *, atleta_ids=None, categoria=None,
+                        activos=True, fecha_hasta=None) -> list[User]:
+    """Padrón actual para consultas docentes. Los filtros nunca amplían el padrón."""
+    query = db.query(User).filter(User.role == "atleta")
+    if activos is not None:
+        query = query.filter(User.is_active.is_(activos))
+    if atleta_ids is not None:
+        query = query.filter(User.id.in_(atleta_ids))
+    if categoria is not None:
+        query = query.filter(User.categoria == categoria)
+    if fecha_hasta is not None:
+        query = query.filter(or_(User.fecha_alta.is_(None), User.fecha_alta <= fecha_hasta))
+    return query.order_by(User.full_name, User.username, User.id).all()
+
+
+def _porcentaje(numerador, denominador):
+    return round(100 * numerador / denominador, 1) if denominador else None
+
+
+def cobertura_atleta(atleta, fechas, desde, hasta):
+    """Cobertura nominal desde el alta conocida dentro del padrón activo actual."""
+    alta = atleta.fecha_alta if atleta else None
+    if alta is None or not atleta.is_active or desde is None or hasta is None:
+        return {"registrados": None, "esperados": None, "porcentaje": None}
+    inicio = max(alta, desde)
+    esperados = max(0, (hasta - inicio).days + 1)
+    registrados = sum(inicio <= fecha <= hasta for fecha in fechas)
+    return {"registrados": registrados, "esperados": esperados,
+            "porcentaje": _porcentaje(registrados, esperados)}
+
+
+def indicadores_observados(registros, *, desde=None, hasta=None, alta=None):
+    """Mediciones disponibles por parte; el descanso es una observación de carga."""
+    entrenos = [r for r in registros if r["entreno_hoy"]]
+    rpes = [r["rpe_diario"] for r in entrenos if r["rpe_diario"] is not None]
+    cargas = [carga_medida(r["entreno_hoy"], r["rpe_diario"], r["duracion_total_min"]) for r in registros]
+    medidas = [c for c in cargas if c is not None]
+    inicio = max(desde, alta or desde) if desde is not None else None
+    total = None
+    if inicio is not None and hasta is not None and inicio <= hasta:
+        total = total_completo(
+            (c for r, c in zip(registros, cargas) if inicio <= r["fecha"] <= hasta),
+            (hasta - inicio).days + 1,
+        )
+    return {
+        "reportes": len(registros),
+        "mclean_registrados": sum(r["mclean_suma"] is not None for r in registros),
+        "sueno_registrados": sum(r["horas_sueno"] is not None for r in registros),
+        "rpe_diario_promedio": round(float(mean(rpes)), 1) if rpes else None,
+        "rpe_diario_registrados": len(rpes),
+        "rpe_diario_sin_registro": len(entrenos) - len(rpes),
+        "carga_registrada": sum(medidas) if medidas else None,
+        "carga_medidos": len(medidas),
+        "carga_total": total,
+        "carga_mediciones_pct": _porcentaje(len(medidas), len(registros)),
+        "entreno": len(entrenos),
+        "no_entreno": len(registros) - len(entrenos),
+        "molestias": sum(1 for r in registros if r["hay_molestia"]),
+        "sintomas": sum(1 for r in registros if r["sintomas_enfermedad"]),
+    }
 
 
 _CARGA = (
@@ -93,21 +156,23 @@ def ultimas_fechas(db: Session, atleta_ids: list[int]) -> dict[int, date]:
 def historial_atleta(
     db: Session, atleta_id: int, *, desde: date | None = None,
     hasta: date | None = None, pagina: int = 1, por_pagina: int = 20,
-) -> tuple[list[ParteDiaria], int]:
+) -> tuple[list[ParteDiaria], int, int, int]:
     query = db.query(ParteDiaria).options(*_CARGA).filter(ParteDiaria.atleta_id == atleta_id)
     if desde:
         query = query.filter(ParteDiaria.fecha >= desde)
     if hasta:
         query = query.filter(ParteDiaria.fecha <= hasta)
     total = query.count()
+    paginas = max(1, (total + por_pagina - 1) // por_pagina)
+    pagina = min(pagina, paginas)
     rows = (query.order_by(ParteDiaria.fecha.desc(), ParteDiaria.id.desc())
             .offset((pagina - 1) * por_pagina).limit(por_pagina).all())
-    return rows, total
+    return rows, total, pagina, paginas
 
 
 def resumen_diario_atleta(
     db: Session, atleta_id: int, *, desde: date | None = None,
-    hasta: date | None = None,
+    hasta: date | None = None, atleta: User | None = None,
 ) -> dict:
     """Resumen y serie cronológica desde partes diarios del rango elegido.
 
@@ -185,33 +250,35 @@ def resumen_diario_atleta(
             }
         return {"cantidad": sum(v["cantidad"] for v in por_tipo.values()), "por_tipo": por_tipo}
     fechas = [r["fecha"] for r in observaciones]
-    series = {}
-    for campo in campos:
-        valores = []
-        fecha_anterior = None
-        for reporte in observaciones:
-            fecha = reporte["fecha"]
-            if fecha_anterior is not None and (fecha - fecha_anterior).days > 1:
-                valores.append(None)
-            valor = reporte[campo]
-            valores.append(float(valor) if valor is not None else None)
-            fecha_anterior = fecha
-        series[campo] = valores
-
+    fechas_serie = grafico.calendario_observado(fechas)
+    por_fecha = {r["fecha"]: r for r in observaciones}
+    series = {
+        campo: [por_fecha.get(fecha, {}).get(campo) for fecha in fechas_serie]
+        for campo in campos
+    }
+    inicio_carga = desde or (fechas[0] if fechas else None)
+    fin_carga = hasta or (fechas[-1] if fechas else None)
+    alta = atleta.fecha_alta if atleta else None
+    indicadores = indicadores_observados(observaciones, desde=inicio_carga, hasta=fin_carga, alta=alta)
+    cobertura = cobertura_atleta(atleta, fechas, desde or (atleta.fecha_alta if atleta else None),
+                                 min(hasta, hoy()) if hasta else hoy())
     return {
-        "reportes": len(observaciones),
+        "reportes": indicadores["reportes"],
         "primera_fecha": fechas[0] if fechas else None,
         "ultima_fecha": fechas[-1] if fechas else None,
         "promedios": {campo: promedio(campo) for campo in campos},
-        "molestias": sum(1 for r in observaciones if r["hay_molestia"]),
-        "sintomas": sum(1 for r in observaciones if r["sintomas_enfermedad"]),
-        "entrenaron": sum(1 for r in observaciones if r["entreno_hoy"]),
-        "no_entrenaron": sum(1 for r in observaciones if not r["entreno_hoy"]),
+        "molestias": indicadores["molestias"],
+        "sintomas": indicadores["sintomas"],
+        "entrenaron": indicadores["entreno"],
+        "no_entrenaron": indicadores["no_entreno"],
+        "indicadores": indicadores,
+        "cobertura": cobertura,
         "sesiones": resumen_por_estado(True),
         "sesiones_descanso": resumen_por_estado(False),
         "observaciones": observaciones,
-        "cargas": _cargas(observaciones, [atleta_id], desde or (fechas[0] if fechas else None), hasta or (fechas[-1] if fechas else None)),
+        "cargas": _cargas(observaciones, [atleta_id], inicio_carga, fin_carga, altas={atleta_id: alta}),
         "series": series,
+        "fechas_serie": fechas_serie,
     }
 
 
@@ -241,6 +308,16 @@ def _promedios_totales_mclean(reportes: list[ParteDiaria]) -> tuple[float | None
     return (round(mean(totales), 1), round(mean(totales) / 5, 1)) if totales else (None, None)
 
 
+def _medicion(reporte):
+    return {campo: getattr(reporte, campo) for campo in (
+        "fecha", "atleta_id", "entreno_hoy", "rpe_diario", "duracion_total_min",
+        "horas_sueno", "hay_molestia", "sintomas_enfermedad",
+    )} | {"mclean_suma": (
+        sum(getattr(reporte, campo) for campo, _ in INDICADORES_MCLEAN)
+        if reporte.version_cuestionario == "mclean_1_5" else None
+    )}
+
+
 def resumen_reportes(reportes: list[ParteDiaria], atletas: list[User], desde: date, hasta: date) -> dict:
     """Agrega solo observaciones existentes; no completa reportes faltantes con ceros."""
     por_atleta: dict[int, list[ParteDiaria]] = defaultdict(list)
@@ -268,7 +345,16 @@ def resumen_reportes(reportes: list[ParteDiaria], atletas: list[User], desde: da
             sesiones_descanso_por_atleta[reporte.atleta_id].extend(reporte.sesiones or [])
 
     dias = (hasta - desde).days + 1
-    posibles = len(atletas) * dias
+    hasta_cobertura = min(hasta, hoy())
+    atletas_con_alta = [a for a in atletas if a.is_active and a.fecha_alta is not None]
+    cobertura_por_atleta = {
+        a.id: cobertura_atleta(a, (r.fecha for r in por_atleta.get(a.id, [])), desde, hasta_cobertura)
+        for a in atletas
+    }
+    posibles = sum(cobertura_por_atleta[a.id]["esperados"] for a in atletas_con_alta) if atletas_con_alta else None
+    registrados_cobertura = sum(cobertura_por_atleta[a.id]["registrados"] for a in atletas_con_alta)
+    mediciones = {a.id: [_medicion(r) for r in por_atleta.get(a.id, [])] for a in atletas}
+    indicadores = indicadores_observados([r for rows in mediciones.values() for r in rows])
     promedios = {campo: _promedio(reportes, campo) for campo, _ in INDICADORES}
     promedios["horas_sueno"] = _promedio(reportes, "horas_sueno")
     promedios_mclean = {campo: _promedio(reportes, campo) for campo, _ in INDICADORES_MCLEAN}
@@ -284,19 +370,17 @@ def resumen_reportes(reportes: list[ParteDiaria], atletas: list[User], desde: da
     for atleta in atletas:
         rows = por_atleta.get(atleta.id, [])
         sesiones_atleta = sesiones_por_atleta.get(atleta.id, [])
+        suma, promedio_mclean = _promedios_totales_mclean(rows)
         resumen_atletas.append({
             "atleta": atleta,
-            "reportes": len(rows),
+            **indicadores_observados(mediciones[atleta.id], desde=desde, hasta=hasta, alta=atleta.fecha_alta),
+            "cobertura": cobertura_por_atleta[atleta.id],
             "promedios": {campo: _promedio(rows, campo) for campo, _ in INDICADORES},
             "promedios_mclean": {campo: _promedio(rows, campo) for campo, _ in INDICADORES_MCLEAN},
-            "mclean_suma": _promedios_totales_mclean(rows)[0],
-            "mclean_promedio": _promedios_totales_mclean(rows)[1],
+            "mclean_suma": suma,
+            "mclean_promedio": promedio_mclean,
             "sesiones_por_tipo": resumen_sesiones(sesiones_atleta),
             "horas_sueno": _promedio(rows, "horas_sueno"),
-            "entreno": sum(1 for r in rows if r.entreno_hoy),
-            "no_entreno": sum(1 for r in rows if not r.entreno_hoy),
-            "molestias": sum(1 for r in rows if r.hay_molestia),
-            "sintomas": sum(1 for r in rows if r.sintomas_enfermedad),
             "sesiones": len(sesiones_atleta),
             "sesiones_descanso": len(sesiones_descanso_por_atleta.get(atleta.id, [])),
         })
@@ -304,13 +388,17 @@ def resumen_reportes(reportes: list[ParteDiaria], atletas: list[User], desde: da
 
     tendencia = []
     for dia, rows in sorted(por_dia.items()):
+        suma, promedio_mclean = _promedios_totales_mclean(rows)
+        elegibles = {a.id for a in atletas_con_alta if a.fecha_alta <= dia <= hasta_cobertura}
         tendencia.append({
             "fecha": dia,
             "reportes": len(rows),
+            "cobertura_esperados": len(elegibles) if atletas_con_alta and dia <= hasta_cobertura else None,
+            "cobertura_registrados": sum(r.atleta_id in elegibles for r in rows),
             **{campo: _promedio(rows, campo) for campo, _ in INDICADORES},
             **{campo: _promedio(rows, campo) for campo, _ in INDICADORES_MCLEAN},
-            "mclean_suma": _promedios_totales_mclean(rows)[0],
-            "mclean_promedio": _promedios_totales_mclean(rows)[1],
+            "mclean_suma": suma,
+            "mclean_promedio": promedio_mclean,
             "horas_sueno": _promedio(rows, "horas_sueno"),
             "molestias": sum(1 for r in rows if r.hay_molestia),
             "sintomas": sum(1 for r in rows if r.sintomas_enfermedad),
@@ -320,16 +408,19 @@ def resumen_reportes(reportes: list[ParteDiaria], atletas: list[User], desde: da
 
     nombres = {a.id: a.nombre for a in atletas}
     return {
-        "cargas": _cargas([dict(fecha=r.fecha, atleta_id=r.atleta_id, nombre=nombres.get(r.atleta_id, ""),
-                                 entreno_hoy=r.entreno_hoy, rpe_diario=r.rpe_diario, duracion_total_min=r.duracion_total_min)
-                            for r in reportes], [a.id for a in atletas], desde, hasta),
+        "cargas": _cargas([dict(r, nombre=nombres[r["atleta_id"]])
+                           for rows in mediciones.values() for r in rows],
+                          [a.id for a in atletas], desde, hasta, altas={a.id: a.fecha_alta for a in atletas}),
+        "indicadores": indicadores,
         "total_reportes": len(reportes),
         "atletas_con_reporte": len(por_atleta),
         "atletas_sin_reporte": max(0, len(atletas) - len(por_atleta)),
         "dias_periodo": dias,
         "atletas_activos": len(atletas),
         "atletas_dia_posibles": posibles,
-        "cobertura_pct": round(100 * len(reportes) / posibles, 1) if posibles else None,
+        "cobertura_registrados": registrados_cobertura,
+        "atletas_sin_denominador": len(atletas) - len(atletas_con_alta),
+        "cobertura_pct": _porcentaje(registrados_cobertura, posibles),
         "promedios": promedios,
         "promedios_mclean": promedios_mclean,
         "distribuciones_mclean": distribuciones_mclean,
@@ -340,9 +431,9 @@ def resumen_reportes(reportes: list[ParteDiaria], atletas: list[User], desde: da
         "no_entrenaron": sum(1 for r in reportes if not r.entreno_hoy),
         "zonas": zonas.most_common(),
         "tipos": sorted(tipos.items()),
-        "rpe_diario_promedio": _promedio([r for r in reportes if r.entreno_hoy], "rpe_diario"),
-        "rpe_diario_registrados": sum(1 for r in reportes if r.entreno_hoy and r.rpe_diario is not None),
-        "rpe_diario_sin_registro": sum(1 for r in reportes if r.entreno_hoy and r.rpe_diario is None),
+        "rpe_diario_promedio": indicadores["rpe_diario_promedio"],
+        "rpe_diario_registrados": indicadores["rpe_diario_registrados"],
+        "rpe_diario_sin_registro": indicadores["rpe_diario_sin_registro"],
         "tipos_diarios": Counter(r.tipo_entrenamiento_diario for r in reportes if r.tipo_entrenamiento_diario),
         "sesiones": {"cantidad": len(sesiones), "por_tipo": resumen_sesiones(sesiones),
                      "tipos_realizados": Counter(s.tipo_entrenamiento for s in sesiones)},

@@ -76,7 +76,8 @@ async def lista(request: Request, db: Session = Depends(get_db)):
     if pruebas.existe(prueba):
         historial = (db.query(Marca, User)
                      .join(User, User.id == Marca.atleta_id)
-                     .filter(Marca.prueba == prueba).all())
+                     .filter(Marca.prueba == prueba)
+                     .order_by(Marca.fecha, Marca.id).all())
         mejores: dict[int, Marca] = {}
         nombres: dict[int, User] = {}
         for marca, atleta in historial:
@@ -86,7 +87,7 @@ async def lista(request: Request, db: Session = Depends(get_db)):
                 mejores[atleta.id] = marca
         ranking = sorted(
             ({"atleta": nombres[aid], "marca": m} for aid, m in mejores.items()),
-            key=lambda r: float(r["marca"].valor),
+            key=lambda r: r["marca"].valor,
             reverse=not pruebas.menor_es_mejor(prueba))
 
     return templates.TemplateResponse(request, "panel/marcas.html", {
