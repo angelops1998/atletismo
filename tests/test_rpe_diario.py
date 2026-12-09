@@ -11,8 +11,9 @@ from test_formulario_mclean import data, token
 def test_crear_rpe_sin_sesiones(client, db, rpe):
     entrar(client, crear_usuario(db, username="rpe"))
     page = client.get("/parte")
-    select = re.search(r'<select name="rpe_diario".*?</select>', page.text, re.S).group()
-    assert 'selected' not in select and 'data-requerido-condicional' in select
+    escala = re.search(r'<div class="escala escala-10 escala-rpe">.*?</div>', page.text, re.S).group()
+    assert f'name="rpe_diario" value="{rpe}"' in escala
+    assert 'checked' not in escala and 'data-requerido-condicional' in escala
     assert client.post("/parte", data=data(client, rpe_diario=str(rpe)), follow_redirects=False).status_code == 302
     p = db.query(ParteDiaria).one()
     assert p.rpe_diario == rpe and not p.sesiones

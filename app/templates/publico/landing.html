@@ -11,15 +11,25 @@
 <header class="nav-publica">
     <a href="/" class="marca">
         <span class="escudo"><img src="{{ static('img/delta-logo-blanco.png') }}" alt=""></span>
-        {{ club.club_nombre }}
+        <span class="marca-texto">{{ club.club_nombre }}</span>
     </a>
-    <nav class="enlaces">
+    <nav class="enlaces" aria-label="Secciones del club">
         <a href="#club">Cómo trabajamos</a>
         <a href="#ofrecemos">Qué ofrecemos</a>
         <a href="#staff">Equipo</a>
         <a href="#horarios">Horarios y costos</a>
         <a href="#contacto">Contacto</a>
     </nav>
+    <details class="nav-publica-movil">
+        <summary class="btn btn-sm">Secciones</summary>
+        <nav class="nav-publica-panel" aria-label="Navegación móvil del club">
+            <a href="#club">Cómo trabajamos</a>
+            <a href="#ofrecemos">Qué ofrecemos</a>
+            <a href="#staff">Equipo</a>
+            <a href="#horarios">Horarios y costos</a>
+            <a href="#contacto">Contacto</a>
+        </nav>
+    </details>
     {% if user %}
     <a href="{{ '/panel' if user.role == 'profesor' else '/inicio' }}" class="btn btn-sm btn-primario">Mi panel</a>
     {% else %}
@@ -154,9 +164,9 @@
         </div>
         <div class="pilar">
             <div class="icono">{{ icono('alerta') }}</div>
-            <h3>Prevención de lesiones</h3>
-            <p>El sistema avisa cuando alguien sube la carga demasiado rápido o
-                arrastra molestias, antes de que se transformen en una lesión.</p>
+            <h3>Molestias y carga diaria</h3>
+            <p>Registrá dolor muscular, molestias, síntomas y esfuerzo percibido (RPE)
+                para que el entrenador revise tus declaraciones junto al entrenamiento.</p>
         </div>
     </div>
 </section>
@@ -295,8 +305,8 @@
                 Escribir por WhatsApp
             </a>
             {% endif %}
-            <p class="apunte" style="color:rgba(255,255,255,.6); margin-top:12px">
-                ¿Ya sos del club? <a href="/auth/login" style="color:var(--tartan-2); font-weight:700">Entrá a registrar tu parte diario</a>.
+            <p class="apunte nota-acceso">
+                ¿Ya sos del club? <a href="/auth/login" class="enlace-destacado">Entrá a registrar tu parte diario</a>.
             </p>
         </div>
     </div>

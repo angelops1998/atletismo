@@ -558,7 +558,7 @@ h3 { font-size: 16px; font-weight: 700; }
     margin-bottom: 5px;
 }
 .campo .ayuda { font-size: 12px; color: var(--tenue); margin-top: 4px; line-height: 1.4; }
-input[type="text"], input[type="email"], input[type="password"], input[type="date"],
+input[type="text"], input[type="email"], input[type="password"], input[type="date"], input[type="month"],
 input[type="number"], input[type="tel"], input[type="search"], select, textarea {
     width: 100%;
     /* 16px exactos: con menos, iOS hace zoom al enfocar el campo y descoloca
@@ -720,6 +720,22 @@ fieldset { border: none; }
    de dos, que es lo que entra sin que las etiquetas se corten. */
 .estados { grid-template-columns: repeat(2, 1fr); width: 100%; margin-top: 8px; }
 .estados label { font-size: 14px; }
+.campo-grupo { border: 0; padding: 0; margin: 0 0 14px; min-width: 0; }
+.bloque-envio { margin-top: 16px; }
+.zonas-checks { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.credencial-codigo {
+    display: inline-block; padding: 4px 10px; border-radius: 6px;
+    background: var(--superficie-2); border: 1px solid var(--linea-fuerte);
+    color: var(--brand-white); font-size: 16px; letter-spacing: .04em; user-select: all;
+}
+.asistencia-fecha-nav { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.asistencia-fecha-campo { flex: 1 1 160px; margin-bottom: 0; }
+.item-asistencia { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
+.item-asistencia-cab { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.estados-asistencia label { min-height: 44px; font-size: 13.5px; }
+.estados-asistencia .est-presente:checked + label { border-color: var(--ok); background: var(--ok-tint); color: var(--ok); }
+.estados-asistencia .est-ausente:checked + label { border-color: var(--mal); background: var(--mal-tint); color: var(--mal); }
+.estados-asistencia .est-justificado:checked + label { border-color: var(--atencion); background: var(--atencion-tint); color: var(--atencion); }
 
 /* Bloque del parte que se muestra/oculta según la respuesta anterior */
 .condicional { display: none; }
@@ -1020,6 +1036,32 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 }
 .nav-publica .marca .escudo img { width: 100%; height: 100%; object-fit: contain; }
 .nav-publica .enlaces { display: none; }
+.nav-publica-movil { position: relative; }
+.nav-publica-movil summary { list-style: none; cursor: pointer; }
+.nav-publica-movil summary::-webkit-details-marker { display: none; }
+.nav-publica-panel {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 8px);
+    min-width: 210px;
+    padding: 8px;
+    border-radius: var(--r);
+    background: var(--superficie);
+    border: 1px solid var(--linea-fuerte);
+    box-shadow: var(--sombra-alta);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    z-index: 65;
+}
+.nav-publica-panel a {
+    padding: 9px 12px;
+    border-radius: var(--r-sm);
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--tinta);
+}
+.nav-publica-panel a:hover, .nav-publica-panel a:focus-visible { background: var(--superficie-2); color: var(--tartan-texto); }
 
 .hero {
     position: relative;
@@ -1060,13 +1102,13 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
     letter-spacing: -.015em;
     text-transform: uppercase;
 }
-.hero h1 em { font-style: normal; color: var(--tartan-2); }
+.hero h1 em { font-style: normal; color: var(--tartan-texto); }
 .hero p { font-size: 16px; line-height: 1.55; color: rgba(255,255,255,.78); margin-top: 14px; }
 .hero .acciones { margin-top: 22px; }
 .hero .btn { border-color: rgba(255,255,255,.28); background: rgba(23,25,29,.55); color: #fff; }
 .hero .btn-primario { background: var(--brand-crimson); border-color: var(--brand-crimson); }
 
-.seccion { padding: 40px 20px; }
+.seccion { padding: 40px 20px; scroll-margin-top: 76px; }
 .seccion-oscura { background: var(--carbon); color: #fff; }
 .seccion-clara { background: var(--superficie-2); }
 .seccion-cabecera { max-width: 620px; margin-bottom: 24px; }
@@ -1106,7 +1148,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
     place-items: center;
     margin-bottom: 12px;
 }
-.pilar .icono svg { width: 23px; height: 23px; stroke: var(--tartan); fill: none; stroke-width: 1.8; }
+.pilar .icono svg { width: 23px; height: 23px; stroke: var(--tartan-texto); fill: none; stroke-width: 1.8; }
 .pilar h3 { font-size: 17px; margin-bottom: 6px; }
 .pilar p { font-size: 14.5px; color: var(--gris); line-height: 1.55; }
 .seccion-oscura .pilar { background: rgba(255,255,255,.04); border-color: rgba(255,255,255,.1); }
@@ -1127,7 +1169,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
     font-family: var(--display);
     font-size: 26px;
     font-weight: 700;
-    color: var(--tartan);
+    color: var(--tartan-texto);
     line-height: 1;
     flex: 0 0 auto;
     min-width: 42px;
@@ -1144,7 +1186,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
     display: grid;
     place-items: center;
     background: var(--tartan-tint);
-    color: var(--tartan);
+    color: var(--tartan-texto);
     font-family: var(--display);
     font-size: 30px;
     font-weight: 700;
@@ -1153,18 +1195,16 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .perfil .rol { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--tartan-texto); margin-top: 3px; }
 .perfil p { font-size: 13.5px; color: var(--gris); margin-top: 8px; line-height: 1.55; }
 
-/* --- La Pirámide Delta: tres trapecios apilados, dibujados con clip-path para
-   no depender de una imagen. La base es la más ancha y la más oscura. --- */
+/* --- La Pirámide Delta: tres trapecios apilados con pendiente continua,
+   colores Delta con contraste WCAG AA sobre fondo oscuro. --- */
 .piramide {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 5px;
-    width: 100%;      /* con container-type, sin ancho explícito colapsa a 0 */
-    max-width: 400px;
+    gap: 6px;
+    width: 100%;
+    max-width: 420px;
     margin: 0 auto 22px;
-    /* Las etiquetas se achican con el ancho de la pirámide (unidades cqi): un
-       trapecio angosto con letra fija recorta "rendimiento" por los costados. */
     container-type: inline-size;
 }
 .piramide .nivel {
@@ -1173,29 +1213,32 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
     display: flex;
     flex-direction: column;
     justify-content: center;
-    min-height: 74px;
-    padding: 10px 14%;
+    align-items: center;
+    min-height: 78px;
+    padding: 12px 14%;
     line-height: 1.15;
 }
-.piramide .nivel b { font-family: var(--display); font-size: clamp(12px, 5cqi, 18px); text-transform: uppercase; letter-spacing: .02em; }
-.piramide .nivel-3 b { font-size: clamp(11px, 4.2cqi, 15px); }
-.piramide .nivel-3 { padding-top: 18px; }
-.piramide .nivel span { font-size: clamp(9px, 2.8cqi, 11px); font-weight: 700; letter-spacing: .1em; text-transform: uppercase; opacity: .75; margin-top: 2px; }
+.piramide .nivel b { font-family: var(--display); font-size: clamp(13px, 4.8cqi, 18px); text-transform: uppercase; letter-spacing: .02em; }
+.piramide .nivel-3 b { font-size: clamp(12px, 4.1cqi, 16px); }
+.piramide .nivel span { font-size: clamp(9.5px, 2.7cqi, 11.5px); font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: rgba(255,255,255,.92); margin-top: 3px; }
 .piramide .nivel-3 {
-    width: 64%;
-    padding-inline: 20%;
-    background: var(--tartan-2);
-    clip-path: polygon(19% 0, 81% 0, 100% 100%, 0 100%);
+    width: 56%;
+    min-height: 84px;
+    padding-inline: 18%;
+    background: linear-gradient(180deg, #C81438 0%, #A30F2D 100%);
+    clip-path: polygon(19.64% 0, 80.36% 0, 100% 100%, 0 100%);
 }
 .piramide .nivel-2 {
-    width: 82%;
-    background: var(--tartan);
-    clip-path: polygon(11% 0, 89% 0, 100% 100%, 0 100%);
+    width: 78%;
+    padding-inline: 15%;
+    background: linear-gradient(180deg, #8F0C26 0%, #6E081C 100%);
+    clip-path: polygon(14.10% 0, 85.90% 0, 100% 100%, 0 100%);
 }
 .piramide .nivel-1 {
     width: 100%;
-    background: var(--carbon);
-    clip-path: polygon(9% 0, 91% 0, 100% 100%, 0 100%);
+    padding-inline: 12%;
+    background: linear-gradient(180deg, #3A363B 0%, #2C292D 100%);
+    clip-path: polygon(11% 0, 89% 0, 100% 100%, 0 100%);
 }
 .etapas { list-style: none; display: grid; gap: 12px; }
 .etapa {
@@ -1205,9 +1248,9 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
     padding: 16px 18px;
     background: var(--superficie);
 }
-.etapa-1 { border-left-color: var(--carbon); }
-.etapa-2 { border-left-color: var(--tartan); }
-.etapa-3 { border-left-color: var(--tartan-2); }
+.etapa-1 { border-left-color: #6B656A; }
+.etapa-2 { border-left-color: #8F0C26; }
+.etapa-3 { border-left-color: #C81438; }
 .etapa .marca-etapa { font-size: 11.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--tartan-texto); }
 .etapa h3 { font-size: 17px; margin: 3px 0 5px; }
 .etapa p { font-size: 14.5px; color: var(--gris); line-height: 1.55; }
@@ -1246,7 +1289,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
     gap: 6px;
 }
 .plan .costos li { display: flex; gap: 10px; align-items: baseline; font-size: 13.5px; color: var(--gris); }
-.plan .costos b { font-family: var(--display); font-size: 24px; color: var(--tartan); white-space: nowrap; }
+.plan .costos b { font-family: var(--display); font-size: 24px; color: var(--tartan-texto); white-space: nowrap; }
 .prueba-gratis {
     margin-top: 18px;
     border-radius: var(--r);
@@ -1256,10 +1299,12 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
     display: grid;
     gap: 16px;
 }
-.prueba-gratis .antetitulo { font-size: 12px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--tartan-2); display: block; margin-bottom: 6px; }
+.prueba-gratis .antetitulo { font-size: 12px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--tartan-texto); display: block; margin-bottom: 6px; }
 .prueba-gratis h3 { font-family: var(--display); font-size: 26px; text-transform: uppercase; line-height: 1.05; }
-.prueba-gratis p { color: rgba(255,255,255,.72); margin-top: 8px; line-height: 1.55; font-size: 15px; }
+.prueba-gratis p { color: rgba(255,255,255,.8); margin-top: 8px; line-height: 1.55; font-size: 15px; }
 .prueba-gratis .btn-primario { background: var(--brand-crimson); border-color: var(--brand-crimson); justify-self: start; }
+.nota-acceso { color: var(--gris); margin-top: 12px; }
+.enlace-destacado { color: var(--tartan-texto); font-weight: 700; }
 
 .contacto-item {
     display: flex;
@@ -1269,20 +1314,20 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
     border-bottom: 1px solid rgba(255,255,255,.1);
 }
 .contacto-item:last-child { border-bottom: none; }
-.contacto-item svg { width: 20px; height: 20px; stroke: var(--tartan-2); fill: none; stroke-width: 1.8; flex: 0 0 auto; margin-top: 2px; }
-.contacto-item b { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: .07em; color: rgba(255,255,255,.5); font-weight: 700; }
+.contacto-item svg { width: 20px; height: 20px; stroke: var(--tartan-texto); fill: none; stroke-width: 1.8; flex: 0 0 auto; margin-top: 2px; }
+.contacto-item b { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: .07em; color: var(--tenue); font-weight: 700; }
 .contacto-item span, .contacto-item a { font-size: 15px; color: #fff; }
 
 .pie {
     background: var(--carbon);
-    color: rgba(255,255,255,.55);
-    padding: 26px 20px calc(26px + env(safe-area-inset-bottom));
+    color: var(--gris);
+    padding: 26px 20px calc(84px + env(safe-area-inset-bottom));
     border-top: 1px solid rgba(255,255,255,.1);
     font-size: 13px;
     text-align: center;
 }
 .pie .enlaces { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; margin-bottom: 14px; }
-.pie .enlaces a { color: rgba(255,255,255,.7); font-weight: 600; }
+.pie .enlaces a { color: var(--tinta); font-weight: 600; }
 .pie .marca-pie { display: flex; justify-content: center; margin: 0 auto 16px; }
 .pie .marca-pie img { width: 82px; height: 82px; object-fit: contain; }
 
@@ -1413,8 +1458,12 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 
     .nav-publica { padding: 14px 32px; }
     .nav-publica .enlaces { display: flex; align-items: center; gap: 26px; }
+    .nav-publica-movil { display: none; }
     .nav-publica .enlaces a { font-size: 15px; font-weight: 600; color: var(--gris); }
     .nav-publica .enlaces a:hover { color: var(--tartan-texto); }
+    .pie { padding-bottom: calc(26px + env(safe-area-inset-bottom)); }
+    .item-asistencia { flex-direction: row; align-items: center; justify-content: space-between; }
+    .estados-asistencia { width: auto; max-width: 440px; margin-top: 0; }
     .grilla-3 { grid-template-columns: repeat(3, 1fr); }
     .grilla-4 { grid-template-columns: repeat(4, 1fr); }
     .staff { max-width: 720px; }

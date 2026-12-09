@@ -310,6 +310,10 @@ def verificacion(capturas_dir: Path | None = None):
                   ["/atletas/" + d.ficha + "?" + d.rango, "ficha-1440.png", 1440, 900, "#sec-historial"],
                   ["/estadisticas?" + d.rango + "&comparar=" + d.comp.join("&comparar="), "estadisticas-390.png", 390, 844, "#sec-comparacion"],
                   ["/estadisticas?" + d.rango + "&comparar=" + d.comp.join("&comparar="), "estadisticas-1440.png", 1440, 900, "#sec-comparacion"],
+                  ["/asistencia?fecha=" + d.hoy, "asistencia-390.png", 390, 844, null],
+                  ["/marcas?prueba=100m", "marcas-1440.png", 1440, 900, null],
+                  ["/pagos", "pagos-1440.png", 1440, 900, null],
+                  ["/cuenta", "cuenta-390.png", 390, 844, null],
                 ]) {
                   await page.setViewportSize({ width: w, height: h });
                   await page.goto(d.origen + ruta, { waitUntil: "networkidle" });
@@ -335,10 +339,94 @@ def verificacion(capturas_dir: Path | None = None):
               await pNoJs.locator("#menu-mas > summary").click();
               const abierto = await pNoJs.locator("#menu-mas").evaluate(el => el.open);
               if (!abierto) throw Error("El menú Más no abrió nativamente sin JS");
+              // ATL-IMP-06 sin JS: /asistencia, /marcas, /pagos y /club en 320..1440px
+              for (const ruta of ["/asistencia?fecha=" + d.hoy, "/marcas?prueba=100m", "/pagos", "/club"]) {
+                const rNoJs = await pNoJs.goto(d.origen + ruta);
+                if (!rNoJs.ok()) throw Error("Fallo sin JS en " + ruta);
+              }
+              await pNoJs.setViewportSize({ width: 390, height: 844 });
+              await pNoJs.locator(".nav-publica-movil > summary").click();
+              const pubAbierto = await pNoJs.locator(".nav-publica-movil").evaluate(el => el.open);
+              if (!pubAbierto) throw Error("Navegación móvil pública no abrió sin JS");
               await ctxNoJs.close();
+
+              // ATL-IMP-06 con JS: vistas complementarias del profesor en 5 resoluciones
+              for (const [ruta, nombre] of [
+                ["/asistencia?fecha=" + d.hoy, "asistencia"],
+                ["/marcas?prueba=100m", "marcas"],
+                ["/pagos", "pagos"],
+                ["/cuenta", "cuenta"],
+                ["/club", "club-auth"],
+              ]) {
+                const r6 = await page.goto(d.origen + ruta, { waitUntil: "networkidle" });
+                if (!r6.ok()) throw Error("HTTP " + r6.status() + " en " + ruta);
+                for (const [w, h] of widths) {
+                  await page.setViewportSize({ width: w, height: h });
+                  await page.waitForTimeout(50);
+                  const ov = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+                  if (ov) throw Error(`Desborde horizontal en ${nombre} a ${w}px`);
+                }
+              }
+
+              // Conservación de fecha consultada desde padrón hacia ficha
+              await page.goto(d.origen + "/atletas?fecha=" + d.hoy, { waitUntil: "networkidle" });
+              await page.locator(".item-atleta-diario").first().click();
+              await page.waitForLoadState("networkidle");
+              if (!page.url().includes("fecha=" + d.hoy)) throw Error("La ficha no conservó fecha del padrón");
+              await page.getByText("Volver al padrón").waitFor();
+
+              // Atleta en ATL-IMP-06: /parte (escala RPE, zonas múltiples y condicional) + /club anónimo
+              const ctxAtleta = await page.context().browser().newContext();
+              const pAtl = await ctxAtleta.newPage();
+              await pAtl.goto(d.origen + "/auth/login", { waitUntil: "networkidle" });
+              await pAtl.locator("input[name=identificador]").fill("lucia_imp04");
+              await pAtl.locator("input[name=password]").fill(d.clave);
+              await pAtl.locator('form[action="/auth/login"] button[type=submit]').click();
+              await pAtl.waitForURL("**/inicio");
+              await pAtl.goto(d.origen + "/parte", { waitUntil: "networkidle" });
+              await pAtl.locator('label[for="entreno_hoy_si"]').click();
+              await pAtl.locator(".escala-rpe").waitFor();
+              await pAtl.locator('label[for="hay_molestia_si"]').click();
+              await pAtl.locator('#zonas-molestia input[value="otro"]').check();
+              await pAtl.locator("#bloque-molestia-otra").waitFor();
+              for (const [w, h] of widths) {
+                await pAtl.setViewportSize({ width: w, height: h });
+                await pAtl.waitForTimeout(40);
+                const ov = await pAtl.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+                if (ov) throw Error(`Desborde horizontal en /parte a ${w}px`);
+              }
+              if (d.capDir) {
+                await pAtl.setViewportSize({ width: 390, height: 844 });
+                await pAtl.screenshot({ path: `${d.capDir}/parte-390.png`, fullPage: false });
+              }
+              await ctxAtleta.close();
+
+              // Landing pública anónima en 5 resoluciones y capturas
+              const ctxPub = await page.context().browser().newContext();
+              const pPub = await ctxPub.newPage();
+              await pPub.goto(d.origen + "/club", { waitUntil: "networkidle" });
+              const textoPub = await pPub.textContent("body");
+              if (textoPub.includes("Prevención de lesiones")) throw Error("Landing pública conserva afirmación no verificada");
+              for (const [w, h] of widths) {
+                await pPub.setViewportSize({ width: w, height: h });
+                await pPub.waitForTimeout(40);
+                const ov = await pPub.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+                if (ov) throw Error(`Desborde horizontal en /club a ${w}px`);
+              }
+              if (d.capDir) {
+                await pPub.setViewportSize({ width: 390, height: 844 });
+                await pPub.evaluate(() => document.querySelector("#club")?.scrollIntoView({ block: "start" }));
+                await pPub.waitForTimeout(80);
+                await pPub.screenshot({ path: `${d.capDir}/landing-390.png`, fullPage: false });
+                await pPub.setViewportSize({ width: 1440, height: 900 });
+                await pPub.evaluate(() => document.querySelector("#club")?.scrollIntoView({ block: "start" }));
+                await pPub.waitForTimeout(80);
+                await pPub.screenshot({ path: `${d.capDir}/landing-1440.png`, fullPage: false });
+              }
+              await ctxPub.close();
             }"""
             _correr_playwright(playwright, tmp, url, js2)
-            print("Chrome: indicadores ATL-IMP-03, rediseño administrativo ATL-IMP-04 (5 resoluciones) y menú Más sin JS verificados.")
+            print("Chrome: indicadores ATL-IMP-03, panel ATL-IMP-04, menú Más sin JS y vistas complementarias ATL-IMP-06 verificados.")
     finally:
         server.should_exit = True
         hilo.join(5)

@@ -1,12 +1,47 @@
 {% extends "base.html" %}
+{% from "_iconos.html" import icono %}
+{% from "_componentes.html" import indicador, tabla_responsiva %}
 {% block title %}Contraseña provisoria — {{ club.club_nombre }}{% endblock %}
+
+{% block barra %}
+<header class="barra">
+    <div class="barra-izq">
+        <h1>{{ 'Alta completada' if motivo == 'alta' else 'Contraseña restablecida' }}</h1>
+        <div class="sub">{{ atleta.nombre }} · entrega privada</div>
+    </div>
+</header>
+{% endblock %}
+
 {% block contenido %}
-<div class="card">
-    <div class="card-head"><h1>Contraseña provisoria</h1></div>
+<div class="card card-destacada">
+    <div class="card-head">
+        <h2>Contraseña provisoria</h2>
+        {{ indicador('Uso único', 'atencion') }}
+    </div>
     <div class="card-body">
-        <p><strong class="mono-num">{{ password_nueva }}</strong></p>
-        <p>Entregala al atleta por un canal privado. Tendrá que cambiarla al ingresar.</p>
-        <a class="btn btn-primario" href="/atletas/{{ atleta_id }}">Ir a la ficha</a>
+        <div class="aviso aviso-atencion aviso-separado">
+            Esta credencial se muestra una única vez al profesor en esta respuesta privada. No queda legible en la ficha del atleta.
+        </div>
+
+        {% call tabla_responsiva('Credenciales de acceso provisionales') %}
+        <table class="tabla-clave-valor">
+            <tr><th scope="row">Atleta</th><td>{{ atleta.nombre }}</td></tr>
+            <tr><th scope="row">Usuario para ingresar</th><td class="mono-num"><strong>{{ atleta.username }}</strong></td></tr>
+            <tr><th scope="row">Contraseña provisoria</th><td><code class="credencial-codigo mono-num">{{ password_nueva }}</code></td></tr>
+        </table>
+        {% endcall %}
+
+        <p class="ayuda" style="margin-top:10px">
+            Entregala al atleta por un canal privado. Al iniciar sesión en <strong>/auth/login</strong>, el sistema le pedirá cambiarla obligatoriamente antes de habilitar su panel.
+        </p>
+
+        <div class="acciones" style="margin-top:14px">
+            <a class="btn btn-primario" href="/atletas/{{ atleta_id }}">{{ icono('atletas') }} Ir a la ficha</a>
+            <a class="btn" href="/atletas">Volver al padrón</a>
+            {% if motivo == 'alta' %}
+            <a class="btn" href="/atletas/nuevo">Cargar otro atleta</a>
+            {% endif %}
+        </div>
     </div>
 </div>
 {% endblock %}

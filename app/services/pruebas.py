@@ -210,3 +210,71 @@ def progreso_pct(clave: str, nuevo, anterior) -> float | None:
         return None
     delta = (a - n) / a * 100 if menor_es_mejor(clave) else (n - a) / a * 100
     return round(delta, 2)
+
+
+_PRUEBAS_CON_VIENTO = frozenset({
+    "60m", "80m", "100m", "150m", "200m",
+    "60vallas", "80vallas", "100vallas", "110vallas", "190vallas",
+    "largo", "triple",
+})
+
+
+def usa_viento(clave: str) -> bool:
+    """Indica si en la prueba corresponde registrar lectura de viento (m/s)."""
+    return clave in _PRUEBAS_CON_VIENTO
+
+
+def precision_texto(clave: str) -> str:
+    """Precisión de visualización según la prueba."""
+    u = unidad(clave)
+    dec = decimales(clave)
+    if u == "pts":
+        return "1 pt (entero)"
+    if clave == "21kmarcha":
+        return "1 s (h:mm:ss)"
+    if u == "s":
+        return f"0.{'0' * dec} s" if dec else "1 s"
+    if u == "m":
+        return f"0.{'0' * dec} m" if dec else "1 m"
+    return ""
+
+
+def ejemplo_prueba(clave: str) -> str:
+    """Ejemplo de escritura coherente con unidad y formato."""
+    u = unidad(clave)
+    if clave == "21kmarcha":
+        return "1:45:30"
+    if u == "pts":
+        return "6850"
+    if u == "m":
+        return "5.87"
+    if clave in ("600m", "800m", "1200m", "1500m", "2400m", "3000m", "5000m",
+                 "10000m", "1500obs", "2000obs", "3000obs", "1600marcha",
+                 "3000marcha", "5000marcha", "10000marcha"):
+        return "4:32.10"
+    return "12.34"
+
+
+def metadatos() -> dict[str, dict]:
+    """Metadatos por clave para asistencia visual en el formulario de marcas."""
+    return {
+        clave: {
+            "unidad": u,
+            "decimales": dec,
+            "precision": precision_texto(clave),
+            "ejemplo": ejemplo_prueba(clave),
+            "viento": usa_viento(clave),
+            "sentido": "Menor es mejor" if menor else "Mayor es mejor",
+        }
+        for clave, _nom, _g, u, menor, dec, _cats in PRUEBAS
+    }
+
+
+def formatear_viento(viento) -> str:
+    """Formatea lectura de viento con signo explícito o '—' si está ausente."""
+    if viento is None:
+        return "—"
+    v = Decimal(str(viento))
+    if v == 0:
+        return "0.0 m/s"
+    return f"{v:+.1f} m/s"

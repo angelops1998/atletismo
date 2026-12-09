@@ -115,7 +115,7 @@
 <div class="card">
     <div class="lista">
         {% for f in filas %}
-        <a href="/atletas/{{ f.atleta.id }}" class="item item-atleta-diario">
+        <a href="/atletas/{{ f.atleta.id }}?fecha={{ fecha.isoformat() }}" class="item item-atleta-diario">
             <span class="avatar {{ 'avatar-mal' if (f.parte and (f.parte.hay_molestia or f.parte.sintomas_enfermedad)) else ('avatar-ok' if f.parte else ('avatar-atencion' if f.estado_diario == 'pendiente' else '')) }}">{{ f.atleta.nombre[0] }}</span>
             <div class="item-txt">
                 <div class="item-nombre">

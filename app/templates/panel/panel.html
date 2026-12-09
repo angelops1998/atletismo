@@ -144,7 +144,7 @@
 </div>
 <div class="card"><div class="lista">
     {% for a in sin_cargar %}
-    <a href="/atletas/{{ a.id }}" class="item">
+    <a href="/atletas/{{ a.id }}?fecha={{ fecha.isoformat() }}" class="item">
         <span class="avatar avatar-atencion">{{ a.nombre[0] }}</span>
         <div class="item-txt">
             <div class="item-nombre">{{ a.nombre }}</div>
@@ -163,7 +163,7 @@
     <h2>Finanzas del club · {{ finanzas.mes|mes }}</h2>
     <a href="/pagos">Gestionar pagos</a>
 </div>
-<p class="apunte" style="margin-bottom:10px">Resumen mensual independiente de la fecha del parte diario.</p>
+<p class="apunte" style="margin-bottom:10px">Resumen mensual independiente de la fecha del parte diario: «Cobrado» imputa pagos al período cubierto (incluyendo bajas); «Esperado» suma cuotas actuales de activos (alcance M07).</p>
 <div class="kpis">
     {{ kpi(finanzas.cobrado_mes|monto, 'Cobrado en ' ~ (finanzas.mes|mes), 'de ' ~ (finanzas.esperado_mes|monto) ~ ' esperado', tono='ok') }}
     {{ kpi(finanzas.deudores|length, 'Atletas con deuda', (finanzas.deuda_total|monto) ~ ' en total', tono='mal' if finanzas.deudores else 'ok') }}

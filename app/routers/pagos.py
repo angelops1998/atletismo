@@ -33,6 +33,14 @@ def _fecha(valor: str) -> date | None:
     return d if fecha_razonable(d) else None
 
 
+def _periodo(valor: str) -> date | None:
+    """Acepta YYYY-MM (input type="month") o YYYY-MM-DD (compatibilidad)."""
+    texto = (valor or "").strip()
+    if len(texto) == 7 and texto[4] == "-":
+        texto = f"{texto}-01"
+    return _fecha(texto)
+
+
 @router.get("", response_class=HTMLResponse)
 async def pagos(request: Request, db: Session = Depends(get_db)):
     user = get_current_profesor(request, db)
@@ -84,7 +92,7 @@ async def registrar(
     if not atleta:
         raise HTTPException(status_code=404, detail="No existe ese atleta.")
 
-    mes = _fecha(periodo)
+    mes = _periodo(periodo)
     if not mes:
         return RedirectResponse(url="/pagos?error=periodo", status_code=302)
     mes = cobranza.primer_dia(mes)

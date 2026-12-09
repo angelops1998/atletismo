@@ -19,12 +19,13 @@
 </div>
 {% endmacro %}
 
-{% macro escala_num(nombre, valor, desde=1, hasta=10, requerido=false, descriptores={}) %}
+{% macro escala_num(nombre, valor, desde=1, hasta=10, requerido=false, descriptores={}, requerido_condicional=false) %}
 <div class="escala escala-10">
     {% for n in range(desde, hasta + 1) %}
     <input type="radio" id="{{ nombre }}_{{ n }}" name="{{ nombre }}" value="{{ n }}"
-           {% if valor and valor|int == n %}checked{% endif %}
-           {% if requerido and loop.first %}required{% endif %}>
+           {% if valor is not none and (valor|string)|trim != '' and valor|int == n %}checked{% endif %}
+           {% if requerido and loop.first %}required{% endif %}
+           {% if requerido_condicional %}data-requerido-condicional{% endif %}>
     <label for="{{ nombre }}_{{ n }}">
         <span class="n">{{ n }}</span>
         {% if descriptores and descriptores.get(n) is not none %}<span class="txt">{{ descriptores[n] }}</span>{% endif %}
@@ -36,11 +37,12 @@
 {# La escala RPE de 1 a 10 (Borg CR10): cada número lleva su descriptor y, debajo,
    las franjas de intensidad coloreadas como en la escala impresa que usa el
    club. Los descriptores y las franjas vienen de services/bienestar.py. #}
-{% macro escala_rpe(nombre, valor, escala, franjas) %}
+{% macro escala_rpe(nombre, valor, escala, franjas, requerido_condicional=false) %}
 <div class="escala escala-10 escala-rpe">
     {% for n, texto, clase in escala %}
     <input type="radio" id="{{ nombre }}_{{ n }}" name="{{ nombre }}" value="{{ n }}"
-           {% if valor and valor|int == n %}checked{% endif %}>
+           {% if valor is not none and (valor|string)|trim != '' and valor|int == n %}checked{% endif %}
+           {% if requerido_condicional %}data-requerido-condicional{% endif %}>
     <label for="{{ nombre }}_{{ n }}" class="{{ clase }}">
         <span class="n">{{ n }}</span>
         <span class="txt">{{ texto }}</span>

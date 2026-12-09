@@ -54,7 +54,8 @@
         </div>
 
         <details class="comparar-selector" {% if comparar_ids %}open{% endif %}>
-            <summary>Comparar atletas (hasta 4) · {{ comparar_ids|length }} seleccionados</summary>
+            <summary>Comparar atletas (hasta 4 · independiente del filtro de categoría) · {{ comparar_ids|length }} seleccionados</summary>
+            <p class="ayuda" style="margin-top:8px">La selección de comparación recorre todo el padrón activo y es <strong>independiente del filtro de categoría o atleta individual</strong>; permite cruzar atletas de distintas categorías bajo el mismo período y escala.</p>
             <div class="comparar-checks">
                 {% for a in todos_atletas %}
                 <label class="check-chip">
@@ -83,8 +84,8 @@
 {% endif %}
 
 <div class="aviso aviso-info aviso-separado">
-    <strong>Alcance de los indicadores ({{ (hasta - desde).days + 1 }} días calendario):</strong>
-    la cobertura usa días calendario hasta hoy desde el alta conocida de cada atleta del padrón activo actual; no reconstruye bajas pasadas ni calendario real de entrenamientos.
+    <strong>Alcance de los indicadores ({{ (hasta - desde).days + 1 }} días calendario) y limitaciones históricas del padrón:</strong>
+    la cobertura usa días calendario hasta hoy desde el alta conocida de los <strong>atletas activos actuales</strong>; el sistema no guarda historial de bajas ni cambios pasados de categoría, por lo que no reconstruye quiénes estaban activos en fechas anteriores ni el calendario real de sesiones programadas.
     <strong>Cero (0 UA)</strong> corresponde a descanso declarado; <strong>ausente</strong> indica día sin parte (corta la línea); <strong>desconocido</strong> refiere a falta de fecha de alta o entrenamiento sin RPE/duración; <strong>no aplicable</strong> excluye días previos al alta o fechas futuras del denominador.
 </div>
 
@@ -166,7 +167,7 @@
     <h2>Comparación de atletas ({{ comparar_atletas|length }}/4)</h2>
     <span class="tenue">{{ desde|fecha_corta }} – {{ hasta|fecha_corta }}</span>
 </div>
-<p class="apunte" style="margin-bottom:10px">Período, escala, unidad y eje temporal comunes. Las versiones McLean (1–5 / 5–25) y el histórico diario (1–10) nunca se mezclan.</p>
+<p class="apunte" style="margin-bottom:10px">Comparación independiente del filtro de categoría (aplica sobre los atletas seleccionados del padrón activo). Período, escala, unidad y eje temporal comunes; las versiones McLean (1–5 / 5–25) y el histórico diario (1–10) nunca se mezclan.</p>
 
 <div class="card" style="margin-bottom:12px">
     {% call tabla_responsiva('Comparación de atletas seleccionados', 'tabla-sticky-primera') %}<table>

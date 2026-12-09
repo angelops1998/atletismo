@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_iconos.html" import icono %}
+{% from "_componentes.html" import kpi, indicador, estado_vacio %}
 {% block title %}Asistencia — {{ club.club_nombre }}{% endblock %}
 
 {% block barra %}
@@ -13,50 +14,97 @@
 
 {% block contenido %}
 {% if guardado %}
-<div class="aviso aviso-ok" style="margin-bottom:14px">La lista quedó guardada.</div>
+<div class="aviso aviso-ok aviso-separado" role="status">La lista quedó guardada.</div>
 {% endif %}
 
-<div class="acciones" style="margin-bottom:12px; align-items:center">
-    <a href="/asistencia?fecha={{ anterior }}" class="btn btn-sm" aria-label="Día anterior">{{ icono('flecha-izq') }}</a>
-    <form method="get" action="/asistencia" class="asistencia-fecha-form" style="flex:1; display:flex; gap:6px; align-items:center">
-        <label for="fecha-asistencia" class="sr-only">Fecha de la lista</label>
-        <input id="fecha-asistencia" type="date" name="fecha" value="{{ dia }}" data-autoenviar>
-        <button type="submit" class="btn btn-sm">Ir</button>
-    </form>
-    <a href="/asistencia?fecha={{ siguiente }}" class="btn btn-sm" aria-label="Día siguiente">{{ icono('flecha-der') }}</a>
-    {% if not es_hoy %}<a href="/asistencia" class="btn btn-sm">Hoy</a>{% endif %}
+{% set sufijo = ('&' ~ solo_filtros) if solo_filtros else '' %}
+<form method="get" action="/asistencia" class="card filtros-panel" aria-label="Filtrar fecha y turno de asistencia">
+    <div class="card-body">
+        <div class="asistencia-fecha-nav">
+            <a href="/asistencia?fecha={{ anterior }}{{ sufijo }}" class="btn btn-sm" aria-label="Día anterior">{{ icono('flecha-izq') }}</a>
+            <div class="campo asistencia-fecha-campo">
+                <label for="fecha-asistencia" class="sr-only">Fecha de la lista</label>
+                <input id="fecha-asistencia" type="date" name="fecha" value="{{ dia }}" data-autoenviar>
+            </div>
+            <a href="/asistencia?fecha={{ siguiente }}{{ sufijo }}" class="btn btn-sm" aria-label="Día siguiente">{{ icono('flecha-der') }}</a>
+            {% if not es_hoy %}<a href="/asistencia{% if solo_filtros %}?{{ solo_filtros }}{% endif %}" class="btn btn-sm">Hoy</a>{% endif %}
+        </div>
+        <div class="filtros-grid">
+            <div class="campo">
+                <label for="asistencia-categoria">Categoría / turno</label>
+                <select id="asistencia-categoria" name="categoria">
+                    <option value="">Todas las categorías</option>
+                    <option value="__sin__" {{ 'selected' if categoria == '__sin__' }}>Sin categoría</option>
+                    {% for cat in categorias %}
+                    <option value="{{ cat }}" {{ 'selected' if categoria == cat }}>{{ cat }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="campo">
+                <label for="asistencia-q">Buscar atleta</label>
+                <input id="asistencia-q" type="search" name="q" value="{{ q }}" maxlength="150" placeholder="Nombre o usuario…">
+            </div>
+        </div>
+        <div class="acciones">
+            <button type="submit" class="btn btn-sm btn-primario">Ir / Filtrar</button>
+            {% if solo_filtros %}
+            <a href="/asistencia?fecha={{ dia }}" class="btn btn-sm">Limpiar filtros</a>
+            {% endif %}
+        </div>
+    </div>
+</form>
+
+{% if fecha_futura %}
+<div class="aviso aviso-info aviso-separado">
+    <strong>Fecha futura ({{ dia|fecha_corta }}).</strong> La asistencia se habilita a partir del día del entrenamiento; solo lectura previa.
+</div>
+{% endif %}
+
+<div class="kpis">
+    {{ kpi(resumen_dia.presente, 'Presentes', 'en la vista actual', tono='ok' if resumen_dia.presente else '') }}
+    {{ kpi(resumen_dia.ausente, 'Ausentes', 'faltas marcadas', tono='mal' if resumen_dia.ausente else '') }}
+    {{ kpi(resumen_dia.justificado, 'Justificados', 'avisaron', tono='atencion' if resumen_dia.justificado else '') }}
+    {{ kpi(resumen_dia.sin_marcar, 'Sin marcar', (resumen_dia.no_editable ~ ' no aplican') if resumen_dia.no_editable else 'disponibles para tomar lista') }}
 </div>
 
-{% if fecha_futura %}<p class="apunte">Fecha futura. La asistencia se puede marcar a partir de ese día.</p>{% endif %}
-<form method="post" action="/asistencia">
+<form method="post" action="/asistencia{% if solo_filtros %}?{{ solo_filtros }}{% endif %}">
     {{ csrf_input(request) }}
     <input type="hidden" name="fecha" value="{{ dia }}">
 
     <div class="card">
         <div class="card-head">
-            <h3>{{ filas|length }} atletas</h3>
+            <h3>{{ filas|length }} atleta{{ 's' if filas|length != 1 }}</h3>
+            {% if filas|selectattr("editable")|list %}
             <button type="button" class="btn btn-sm" data-todos-presentes>Todos presentes</button>
+            {% endif %}
         </div>
+        {% if filas %}
         <div class="lista">
             {% for f in filas %}
-            <div class="item" style="flex-wrap:wrap">
-                <span class="avatar">{{ f.atleta.nombre[0] }}</span>
-                <div class="item-txt">
-                    <div class="item-nombre">{{ f.atleta.nombre }}</div>
-                    <div class="item-sub">
-                        {% if f.pct is not none %}
-                        Viene al {{ f.pct }}% ({{ f.presentes }} de {{ f.tomadas }} últimas)
-                        {% else %}Sin historial{% endif %}
+            <div class="item item-asistencia">
+                <div class="item-asistencia-cab">
+                    <span class="avatar {{ 'avatar-ok' if f.estado == 'presente' else ('avatar-mal' if f.estado == 'ausente' else ('avatar-atencion' if f.estado == 'justificado' else '')) }}">{{ f.atleta.nombre[0] }}</span>
+                    <div class="item-txt">
+                        <div class="item-nombre">
+                            <a href="/atletas/{{ f.atleta.id }}?fecha={{ dia }}">{{ f.atleta.nombre }}</a>
+                            {% if f.atleta.categoria %}{{ indicador(f.atleta.categoria, '') }}{% endif %}
+                        </div>
+                        <div class="item-sub">
+                            {% if f.pct is not none %}
+                            Últimos 30 días: {{ f.pct }}% ({{ f.presentes }}/{{ f.tomadas }} listas)
+                            {% else %}Sin historial en últimos 30 días{% endif %}
+                            {% if f.estado_dia == 'alta_desconocida' %} · Sin fecha de alta{% endif %}
+                        </div>
                     </div>
                 </div>
                 {% if f.editable %}
-                {% if f.estado_dia == 'alta_desconocida' %}<p class="apunte">Sin fecha de alta</p>{% endif %}
-                <div class="binario estados">
+                <div class="binario estados estados-asistencia" role="group" aria-label="Asistencia de {{ f.atleta.nombre }}">
                     {% for estado in estados %}
                     <input type="radio" id="est_{{ f.atleta.id }}_{{ estado }}"
                            name="estado_{{ f.atleta.id }}" value="{{ estado }}"
+                           class="est-{{ estado }}"
                            {% if f.estado == estado %}checked{% endif %}>
-                    <label for="est_{{ f.atleta.id }}_{{ estado }}">{{ estado|capitalize }}</label>
+                    <label for="est_{{ f.atleta.id }}_{{ estado }}" class="lbl-{{ estado }}">{{ estado|capitalize }}</label>
                     {% endfor %}
                     {# "Sin marcar" no es lo mismo que "ausente": es para deshacer una
                        marca puesta por error, y un día sin lista tomada no puede contar
@@ -67,14 +115,20 @@
                     <label for="est_{{ f.atleta.id }}_nada">Sin marcar</label>
                 </div>
                 {% else %}
-                <p class="apunte">{{ {'pre_alta': 'Anterior al alta', 'baja': 'Baja actual', 'futura': 'Fecha futura'}[f.estado_dia] }}{% if f.estado %} · {{ f.estado|capitalize }}{% endif %}</p>
+                <div class="item-chips">
+                    {{ indicador({'pre_alta': 'Anterior al alta', 'baja': 'Baja actual', 'futura': 'Fecha futura'}[f.estado_dia], 'info' if f.estado_dia != 'baja' else '') }}
+                    {% if f.estado %}{{ indicador('Registrado: ' ~ f.estado|capitalize, '') }}{% endif %}
+                </div>
                 {% endif %}
             </div>
             {% endfor %}
         </div>
+        {% else %}
+        <div class="card-body">{{ estado_vacio('No hay atletas para esa categoría o búsqueda.', 'asistencia', compacto=true) }}</div>
+        {% endif %}
     </div>
 
-    {% if filas|selectattr("editable")|list %}<div style="margin-top:16px">
+    {% if filas|selectattr("editable")|list %}<div class="bloque-envio">
         <button type="submit" class="btn btn-primario btn-bloque btn-grande">
             {{ icono('check') }} Guardar la lista
         </button>

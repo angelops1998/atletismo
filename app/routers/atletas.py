@@ -23,9 +23,13 @@ from ..tiempo import hoy, lunes_actual, fecha_razonable
 
 router = APIRouter(prefix="/atletas", tags=["atletas"])
 
-def _respuesta_provisoria(request, user, atleta_id: int, password: str):
+def _respuesta_provisoria(request, user, atleta: User, password: str, *, motivo: str = "alta"):
     return templates.TemplateResponse(request, "panel/atleta_provisoria.html", {
-        "user": user, "atleta_id": atleta_id, "password_nueva": password,
+        "user": user,
+        "atleta": atleta,
+        "atleta_id": atleta.id,
+        "password_nueva": password,
+        "motivo": motivo,
     }, headers={"Cache-Control": "private, no-store"})
 
 
@@ -344,7 +348,7 @@ async def crear(
             "form": await request.form(), "password_sugerida": _password_provisoria(),
         }, status_code=422)
 
-    return _respuesta_provisoria(request, user, atleta.id, password)
+    return _respuesta_provisoria(request, user, atleta, password, motivo="alta")
 
 
 @router.get("/{atleta_id}", response_class=HTMLResponse)
@@ -359,6 +363,8 @@ async def ficha(atleta_id: int, request: Request, db: Session = Depends(get_db))
             request.query_params.get("desde"), "desde")
         hasta = seguimiento_diario.parsear_fecha_filtro(
             request.query_params.get("hasta"), "hasta")
+        fecha_consulta_ctx = seguimiento_diario.parsear_fecha_filtro(
+            request.query_params.get("fecha"), "fecha")
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     try:
@@ -380,6 +386,15 @@ async def ficha(atleta_id: int, request: Request, db: Session = Depends(get_db))
         db, atleta.id, desde=desde, hasta=hasta, pagina=pagina, por_pagina=por_pagina)
     if detalle_id is None and desde and hasta and desde == hasta and len(reportes_diarios) == 1:
         detalle_id = reportes_diarios[0].id
+    parte_fecha_ctx = None
+    estado_fecha_ctx = None
+    if fecha_consulta_ctx is not None:
+        estado_fecha_ctx = estado_fecha(atleta, fecha_consulta_ctx, hoy_local)
+        partes_ctx = seguimiento_diario.reportes_de_fecha(db, fecha_consulta_ctx, [atleta.id])
+        parte_fecha_ctx = partes_ctx[0] if partes_ctx else None
+        if detalle_id is None and parte_fecha_ctx is not None:
+            if any(r.id == parte_fecha_ctx.id for r in reportes_diarios):
+                detalle_id = parte_fecha_ctx.id
     reporte_detalle = next((r for r in reportes_diarios if r.id == detalle_id), None)
 
     resumen_diario = seguimiento_diario.resumen_diario_atleta(
@@ -421,6 +436,9 @@ async def ficha(atleta_id: int, request: Request, db: Session = Depends(get_db))
         "por_pagina_diaria": por_pagina, "desde_diario": desde, "hasta_diario": hasta,
         "dias_preset": dias_preset,
         "detalle_id": detalle_id, "reporte_detalle": reporte_detalle,
+        "fecha_consulta": fecha_consulta_ctx,
+        "parte_fecha_consulta": parte_fecha_ctx,
+        "estado_fecha_consulta": estado_fecha_ctx,
         "resumen_diario": resumen_diario,
         "campos_graficos_diarios": campos_graficos_diarios,
         "graficos_diarios": graficos_diarios,
@@ -520,7 +538,7 @@ async def resetear_password(atleta_id: int, request: Request,
     atleta.hashed_password = hash_password(nueva)
     atleta.debe_cambiar_password = True
     db.commit()
-    return _respuesta_provisoria(request, user, atleta.id, nueva)
+    return _respuesta_provisoria(request, user, atleta, nueva, motivo="reseteo")
 
 
 @router.post("/{atleta_id}/estado", response_class=HTMLResponse)

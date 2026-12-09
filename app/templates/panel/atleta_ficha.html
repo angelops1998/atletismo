@@ -22,7 +22,26 @@
 {% endblock %}
 
 {% block contenido %}
-<a href="/atletas" class="volver">{{ icono('flecha-izq') }} Todos los atletas</a>
+<a href="/atletas{% if fecha_consulta %}?fecha={{ fecha_consulta.isoformat() }}{% endif %}" class="volver">{{ icono('flecha-izq') }} {{ ('Volver al padrón (' ~ (fecha_consulta|fecha_corta) ~ ')') if fecha_consulta else 'Todos los atletas' }}</a>
+
+{% if fecha_consulta %}
+<div class="aviso aviso-info aviso-separado">
+    <strong>Fecha consultada desde el padrón: {{ fecha_consulta|fecha }}</strong> ·
+    {% if parte_fecha_consulta %}
+        Parte diario cargado (<a href="#reporte-{{ parte_fecha_consulta.id }}">ir al registro</a> · <a href="/atletas/{{ atleta.id }}?desde={{ fecha_consulta.isoformat() }}&hasta={{ fecha_consulta.isoformat() }}&fecha={{ fecha_consulta.isoformat() }}">filtrar solo ese día</a>).
+    {% elif estado_fecha_consulta == 'futura' %}
+        Fecha futura: el parte aún no aplica.
+    {% elif estado_fecha_consulta == 'pre_alta' %}
+        Anterior al alta ({{ atleta.fecha_alta|fecha_corta }}): no aplica parte diario.
+    {% elif estado_fecha_consulta == 'baja' %}
+        Atleta dado de baja: sin parte en esa fecha.
+    {% elif estado_fecha_consulta == 'alta_desconocida' %}
+        Sin parte diario en esa fecha (fecha de alta desconocida).
+    {% else %}
+        Sin parte diario enviado para esa fecha.
+    {% endif %}
+</div>
+{% endif %}
 
 
 
@@ -55,17 +74,19 @@
 </div>
 
 <div class="filtros-presets" aria-label="Presets de período">
+    {% set fecha_qs = ('&fecha=' ~ fecha_consulta.isoformat()) if fecha_consulta else '' %}
     {% for d in (7, 30, 90) %}
-    <a href="/atletas/{{ atleta.id }}?dias={{ d }}" class="btn btn-sm {{ 'btn-primario' if dias_preset == (d|string) }}">{{ d }} días</a>
+    <a href="/atletas/{{ atleta.id }}?dias={{ d }}{{ fecha_qs }}" class="btn btn-sm {{ 'btn-primario' if dias_preset == (d|string) }}">{{ d }} días</a>
     {% endfor %}
-    <a class="btn btn-sm {{ 'btn-primario' if not desde_diario and not hasta_diario }}" href="/atletas/{{ atleta.id }}">Todo el historial</a>
+    <a class="btn btn-sm {{ 'btn-primario' if not desde_diario and not hasta_diario }}" href="/atletas/{{ atleta.id }}{% if fecha_consulta %}?fecha={{ fecha_consulta.isoformat() }}{% endif %}">Todo el historial</a>
 </div>
 
 <form method="get" action="/atletas/{{ atleta.id }}" class="filtros-fecha filtros-barra" aria-label="Filtrar historial del atleta">
+    {% if fecha_consulta %}<input type="hidden" name="fecha" value="{{ fecha_consulta.isoformat() }}">{% endif %}
     <label for="desde-diario">Desde</label><input id="desde-diario" type="date" name="desde" value="{{ desde_diario.isoformat() if desde_diario else '' }}">
     <label for="hasta-diario">Hasta</label><input id="hasta-diario" type="date" name="hasta" value="{{ hasta_diario.isoformat() if hasta_diario else '' }}">
     <button class="btn btn-sm btn-primario" type="submit">Filtrar</button>
-    <a class="btn btn-sm" href="/atletas/{{ atleta.id }}">Limpiar</a>
+    <a class="btn btn-sm" href="/atletas/{{ atleta.id }}{% if fecha_consulta %}?fecha={{ fecha_consulta.isoformat() }}{% endif %}">Limpiar</a>
 </form>
 
 <p class="apunte">

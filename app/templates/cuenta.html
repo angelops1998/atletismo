@@ -1,15 +1,20 @@
 {% extends "base.html" %}
 {% from "_iconos.html" import icono %}
-{% from "_componentes.html" import tarjeta, tabla_responsiva %}
+{% from "_componentes.html" import tarjeta, indicador, tabla_responsiva %}
 {% block title %}Cuenta — {{ club.club_nombre }}{% endblock %}
 
 {% block barra %}
 <header class="barra">
     <div class="barra-izq">
         <h1>Cuenta</h1>
-        <div class="sub">{{ user.nombre }}</div>
+        <div class="sub">{{ user.nombre }} · {{ 'Profesor' if user.role == 'profesor' else 'Atleta' }}</div>
     </div>
     <div class="barra-acciones">
+        {% if not obligatorio %}
+        <a href="{{ '/panel' if user.role == 'profesor' else '/inicio' }}" class="btn btn-sm">
+            {{ 'Ir al panel' if user.role == 'profesor' else 'Ir a inicio' }}
+        </a>
+        {% endif %}
         <form method="post" action="/auth/logout" class="logout-form">
             {{ csrf_input(request) }}
             <button type="submit" class="btn btn-sm">Salir</button>
@@ -21,26 +26,39 @@
 {% block contenido %}
 {% if obligatorio %}
 <div class="aviso aviso-atencion aviso-separado" role="alert">
-    <strong>Cambiá tu contraseña para seguir.</strong><br>
-    Estás usando la contraseña provisoria que te dio el profesor. Elegí una nueva,
-    que solo sepas vos.
+    <strong>Cambiá tu contraseña para continuar.</strong><br>
+    Estás usando una credencial provisoria. Elegí una contraseña personal de al menos 8 caracteres; al guardarla vas a ingresar directo a {{ 'tu panel docente' if user.role == 'profesor' else 'tu inicio' }}.
 </div>
 {% endif %}
 
 {% if errores %}
 <div class="aviso aviso-error aviso-separado" role="alert">
+    <strong>No se pudo actualizar la contraseña:</strong>
     <ul>{% for e in errores %}<li>{{ e }}</li>{% endfor %}</ul>
 </div>
 {% endif %}
 
 {% if user.role == 'atleta' and not obligatorio %}
-{% call tarjeta('Parte de hoy') %}
+{% call tarjeta('Parte de hoy', subtitulo=fecha_parte|fecha) %}
     {% if user.fecha_alta and fecha_parte < user.fecha_alta %}
-    <p>El parte se habilita a partir del {{ user.fecha_alta|fecha }}.</p>
+    <p>El parte diario se habilita a partir del {{ user.fecha_alta|fecha }}.</p>
     {% else %}
-    <p>{{ 'Falta tu parte de hoy' if parte_pendiente else 'Parte de hoy cargado' }}</p>
-    <a class="btn btn-sm" href="/parte">{{ 'Cargar el parte de hoy' if parte_pendiente else 'Ver el parte de hoy' }}</a>
+    <div class="item-chips" style="margin-bottom:10px">
+        {{ indicador('Pendiente de envío' if parte_pendiente else 'Parte diario cargado', 'atencion' if parte_pendiente else 'ok') }}
+    </div>
+    <div class="acciones">
+        <a class="btn btn-sm btn-primario" href="/parte">{{ 'Cargar el parte de hoy' if parte_pendiente else 'Ver o editar el parte de hoy' }}</a>
+        <a class="btn btn-sm" href="/mis-datos">Mi evolución</a>
+    </div>
     {% endif %}
+{% endcall %}
+{% elif user.role == 'profesor' and not obligatorio %}
+{% call tarjeta('Accesos del entrenador') %}
+    <div class="acciones">
+        <a class="btn btn-sm btn-primario" href="/panel">Panel diario</a>
+        <a class="btn btn-sm" href="/atletas">Padrón de atletas</a>
+        <a class="btn btn-sm" href="/estadisticas">Estadísticas</a>
+    </div>
 {% endcall %}
 {% endif %}
 
@@ -54,29 +72,32 @@
     <div class="campo">
         <label for="nueva">Contraseña nueva</label>
         <input type="password" id="nueva" name="nueva" autocomplete="new-password" required minlength="8">
-        <div class="ayuda">Al menos 8 caracteres.</div>
+        <div class="ayuda">Al menos 8 caracteres, distinta de la actual.</div>
     </div>
     <div class="campo">
         <label for="repetir">Repetir la contraseña nueva</label>
         <input type="password" id="repetir" name="repetir" autocomplete="new-password" required minlength="8">
     </div>
-    <button type="submit" class="btn btn-primario btn-bloque">Guardar</button>
+    <button type="submit" class="btn btn-primario btn-bloque">Guardar contraseña</button>
 </form>
 {% endcall %}
 
 {% call tarjeta('Mis datos') %}
 {% call tabla_responsiva('Datos de tu cuenta') %}
 <table class="tabla-clave-valor">
-    <tr><th scope="row">Usuario</th><td>{{ user.username }}</td></tr>
+    <tr><th scope="row">Usuario</th><td class="mono-num">{{ user.username }}</td></tr>
     <tr><th scope="row">Nombre</th><td>{{ user.full_name or '—' }}</td></tr>
     <tr><th scope="row">Correo</th><td>{{ user.email or '—' }}</td></tr>
     {% if user.role == 'atleta' %}
     <tr><th scope="row">Categoría</th><td>{{ user.categoria or '—' }}</td></tr>
-    <tr><th scope="row">Prueba</th><td>{{ user.prueba_principal or '—' }}</td></tr>
+    <tr><th scope="row">Prueba principal</th><td>{{ user.prueba_principal or '—' }}</td></tr>
+    <tr><th scope="row">Fecha de alta</th><td>{{ (user.fecha_alta|fecha) if user.fecha_alta else 'Sin fecha de alta registrada' }}</td></tr>
+    {% else %}
+    <tr><th scope="row">Rol</th><td>Profesor / administración</td></tr>
     {% endif %}
 </table>
 {% endcall %}
-<p class="apunte">Si algo de esto está mal, avisale al profesor para que lo corrija.</p>
+<p class="apunte">Si algún dato del padrón necesita corrección, avisale al profesor.</p>
 {% endcall %}
 
 {% call tarjeta('Club y sesión') %}

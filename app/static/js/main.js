@@ -8,6 +8,20 @@
 
   // 1) Bloques que aparecen según una respuesta anterior (la molestia del parte).
   //    data-abre="id-del-bloque" en el input que lo dispara.
+  function sincronizarChecksAnidados(contenedor, bloquePadreActivo) {
+    if (!contenedor) return;
+    contenedor.querySelectorAll("[data-abre-check]").forEach(function (chk) {
+      var sub = document.getElementById(chk.getAttribute("data-abre-check"));
+      if (!sub) return;
+      var abierto = bloquePadreActivo && chk.checked;
+      sub.classList.toggle("abierto", abierto);
+      sub.querySelectorAll("[data-requerido-check]").forEach(function (campo) {
+        campo.required = abierto;
+        campo.disabled = !abierto;
+      });
+    });
+  }
+
   document.querySelectorAll("[data-abre]").forEach(function (input) {
     var bloque = document.getElementById(input.getAttribute("data-abre"));
     if (!bloque) return;
@@ -18,9 +32,15 @@
         campo.required = input.checked;
         campo.disabled = !input.checked;
       });
+      sincronizarChecksAnidados(bloque, input.checked);
     }
     Array.prototype.forEach.call(grupo, function (otro) {
       otro.addEventListener("change", sincronizar);
+    });
+    bloque.querySelectorAll("[data-abre-check]").forEach(function (chk) {
+      chk.addEventListener("change", function () {
+        sincronizarChecksAnidados(bloque, input.checked);
+      });
     });
     sincronizar();
   });
@@ -117,4 +137,41 @@
     });
     actualizarEstadoMas();
   }
+
+  // 7) Guía dinámica de unidad, precisión y viento en /marcas.
+  document.querySelectorAll("[data-guia-prueba]").forEach(function (select) {
+    var destino = document.getElementById(select.getAttribute("data-guia-prueba"));
+    var valorInput = document.getElementById("valor");
+    var unidadSpan = document.getElementById("unidad-marca-label");
+    var ayudaViento = document.getElementById("ayuda-viento");
+    function actualizarGuia() {
+      var op = select.options[select.selectedIndex];
+      if (!op || !op.value) {
+        if (destino) destino.textContent = "Elegí una prueba para ver unidad, precisión y formato esperado.";
+        if (unidadSpan) unidadSpan.textContent = "";
+        return;
+      }
+      var unidad = op.getAttribute("data-unidad") || "";
+      var precision = op.getAttribute("data-precision") || "";
+      var ejemplo = op.getAttribute("data-ejemplo") || "";
+      var sentido = op.getAttribute("data-sentido") || "";
+      var viento = op.getAttribute("data-viento") === "si";
+      if (destino) {
+        destino.textContent = "Unidad: " + unidad + " · Precisión: " + precision + " · Ejemplo: " + ejemplo + " · " + sentido + ".";
+      }
+      if (unidadSpan && unidad) {
+        unidadSpan.textContent = "(" + unidad + ")";
+      }
+      if (valorInput && ejemplo) {
+        valorInput.placeholder = ejemplo;
+      }
+      if (ayudaViento) {
+        ayudaViento.textContent = viento
+          ? "Recomendado registrar viento en m/s (+1.8 o -0.4; homologable hasta +2.0 m/s)."
+          : "En esta prueba normalmente no se registra medición de viento.";
+      }
+    }
+    select.addEventListener("change", actualizarGuia);
+    actualizarGuia();
+  });
 })();

@@ -1,87 +1,80 @@
 {% extends "base.html" %}
 {% from "_iconos.html" import icono %}
 {% from "_graficos.html" import barras %}
-{% from "_componentes.html" import tabla_responsiva, estado_vacio %}
+{% from "_componentes.html" import kpi, indicador, tabla_responsiva, estado_vacio %}
 {% block title %}Pagos — {{ club.club_nombre }}{% endblock %}
 
 {% block barra %}
 <header class="barra">
     <div class="barra-izq">
         <h1>Pagos</h1>
-        <div class="sub">{{ resumen.mes|mes }}</div>
+        <div class="sub">Período vigente: {{ resumen.mes|mes }}</div>
     </div>
 </header>
 {% endblock %}
 
 {% block contenido %}
 {% if error == 'duplicado' %}
-<div class="aviso aviso-error" style="margin-bottom:14px">
+<div class="aviso aviso-error aviso-separado">
     Ese mes ya figura pagado para ese atleta. Si el pago anterior estaba mal,
-    anulalo desde su ficha y cargalo de nuevo.
+    anulalo desde la tabla o desde su ficha y cargalo de nuevo.
 </div>
 {% elif error == 'monto' %}
-<div class="aviso aviso-error" style="margin-bottom:14px">
-    Poné un monto, o asignale una cuota mensual al atleta para que se complete sola.
+<div class="aviso aviso-error aviso-separado">
+    Poné un monto válido, o asignale una cuota actual al atleta para que se complete sola.
 </div>
 {% elif error == 'periodo' %}
-<div class="aviso aviso-error" style="margin-bottom:14px">Elegí qué mes cubre el pago.</div>
+<div class="aviso aviso-error aviso-separado">Elegí qué período mensual cubre el pago (formato AAAA-MM).</div>
 {% endif %}
 
 <div class="kpis">
-    <div class="kpi kpi-ok">
-        <div class="valor">{{ resumen.cobrado_mes|monto }}</div>
-        <div class="etiqueta">Cobrado este mes</div>
-        <div class="detalle">de {{ resumen.esperado_mes|monto }}</div>
-    </div>
-    <div class="kpi kpi-atencion">
-        <div class="valor">{{ resumen.pendiente_mes|monto }}</div>
-        <div class="etiqueta">Falta cobrar</div>
-        <div class="detalle">del mes en curso</div>
-    </div>
-    <div class="kpi {{ 'kpi-mal' if resumen.deudores else 'kpi-ok' }}">
-        <div class="valor">{{ resumen.deudores|length }}</div>
-        <div class="etiqueta">Atletas con deuda</div>
-        <div class="detalle">{{ resumen.deuda_total|monto }} acumulado</div>
-    </div>
-    <div class="kpi">
-        <div class="valor">{{ resumen.al_dia }}/{{ resumen.total_atletas }}</div>
-        <div class="etiqueta">Al día</div>
-    </div>
+    {{ kpi(resumen.cobrado_mes|monto, 'Cobrado para ' ~ (resumen.mes|mes), 'por período cubierto (incluye bajas)', tono='ok') }}
+    {{ kpi(resumen.esperado_mes|monto, 'Cuotas actuales (activos)', 'referencia del padrón activo', tono='info') }}
+    {{ kpi(resumen.pendiente_mes|monto, 'Diferencia vs. cuotas', 'no equivale a saldo exigible ni caja', tono='atencion') }}
+    {{ kpi(resumen.deudores|length, 'Atletas con deuda', (resumen.deuda_total|monto) ~ ' acumulados · ' ~ resumen.al_dia ~ '/' ~ resumen.total_atletas ~ ' al día', tono='mal' if resumen.deudores else 'ok') }}
+</div>
+
+<div class="aviso aviso-info aviso-separado">
+    <strong>Alcance de cobranza y comparaciones no equivalentes (M07):</strong>
+    «Cobrado para {{ resumen.mes|mes }}» suma los pagos imputados al <strong>período cubierto</strong> de todo el padrón histórico (incluyendo atletas hoy dados de baja) sin agrupar por <strong>fecha efectiva de pago</strong> (caja real).
+    «Cuotas actuales» suma la cuota vigente hoy de los atletas activos (aunque su inicio de cobro sea posterior). Un pago con monto distinto a la cuota actual cancela igualmente el período como cubierto en la deuda mensual; las reglas de pagos parciales y cohortes históricas permanecen sin modificar.
 </div>
 
 <div class="seccion-titulo"><h2>Registrar un pago</h2></div>
 <div class="card">
+    {% if pendientes %}
     <form method="post" action="/pagos" class="card-body">
         {{ csrf_input(request) }}
         <div class="campo">
-            <label for="atleta_id">Atleta</label>
+            <label for="atleta_id">Atleta (padrón activo)</label>
             <select id="atleta_id" name="atleta_id" required>
                 <option value="">Elegir…</option>
                 {% for p in pendientes %}
                 <option value="{{ p.atleta.id }}">
-                    {{ p.atleta.nombre }}{% if p.estado == 'debe' %} — {{ p.texto }}{% endif %}
+                    {{ p.atleta.nombre }} · {% if p.atleta.cuota_mensual %}Cuota actual: {{ p.atleta.cuota_mensual|monto }}{% else %}Sin cuota asignada{% endif %}{% if p.estado == 'debe' %} — {{ p.texto }}{% endif %}
                 </option>
                 {% endfor %}
             </select>
         </div>
         <div class="fila-2">
             <div class="campo">
-                <label for="periodo">Mes que cubre</label>
-                <input type="date" id="periodo" name="periodo" required
-                       value="{{ resumen.mes }}">
-                <div class="ayuda">Se guarda el mes, no el día.</div>
+                <label for="periodo">Período cubierto (mes y año)</label>
+                <input type="month" id="periodo" name="periodo" required
+                       value="{{ resumen.mes.strftime('%Y-%m') }}" placeholder="2026-12">
+                <div class="ayuda">Mes de cuota que cancela este pago (no confundir con el día en que pagó).</div>
             </div>
             <div class="campo">
-                <label for="fecha_pago">Fecha del pago</label>
+                <label for="fecha_pago">Fecha efectiva de pago</label>
                 <input type="date" id="fecha_pago" name="fecha_pago" value="{{ hoy }}">
+                <div class="ayuda">Día real en que ingresó el dinero.</div>
             </div>
         </div>
         <div class="fila-2">
             <div class="campo">
-                <label for="monto">Monto</label>
+                <label for="monto">Monto abonado (Bs)</label>
                 <input type="text" id="monto" name="monto" inputmode="decimal"
-                       placeholder="Su cuota mensual">
-                <div class="ayuda">Vacío = la cuota que tiene asignada.</div>
+                       placeholder="Cuota actual del atleta">
+                <div class="ayuda">Vacío = usa la cuota actual asignada al atleta.</div>
             </div>
             <div class="campo">
                 <label for="metodo">Forma de pago</label>
@@ -96,11 +89,14 @@
         </div>
         <button type="submit" class="btn btn-primario btn-bloque">Registrar el pago</button>
     </form>
+    {% else %}
+    <div class="card-body">{{ estado_vacio('No hay atletas activos para registrar pagos.', 'atletas', compacto=true) }}</div>
+    {% endif %}
 </div>
 
-{% if resumen.deudores %}
 <div class="seccion-titulo"><h2>A quién hay que cobrarle</h2></div>
 <div class="card">
+    {% if resumen.deudores %}
     <div class="lista">
         {% for d in resumen.deudores %}
         <div class="item">
@@ -108,6 +104,7 @@
             <div class="item-txt">
                 <a href="/atletas/{{ d.atleta.id }}" class="item-nombre">{{ d.atleta.nombre }}</a>
                 <div class="item-sub">
+                    Cuota actual: {{ d.atleta.cuota_mensual|monto }} · Debe:
                     {% for m in d.meses %}{{ m|mes }}{% if not loop.last %} · {% endif %}{% endfor %}
                 </div>
             </div>
@@ -123,12 +120,17 @@
         </div>
         {% endfor %}
     </div>
+    {% else %}
+    <div class="card-body">{{ estado_vacio('No hay atletas activos con cuotas adeudadas al mes actual.', 'check', compacto=true) }}</div>
+    {% endif %}
 </div>
-{% endif %}
 
-<div class="seccion-titulo"><h2>Ingresos por mes</h2></div>
+<div class="seccion-titulo">
+    <h2>Ingresos por período cubierto</h2>
+    <span class="tenue">Últimos 12 meses</span>
+</div>
 <div class="card"><div class="card-body">
-    {{ barras(grafico_ingresos, historial[0].mes|mes, historial[-1].mes|mes, nombre='Ingresos por mes', unidad='Bs') }}
+    {{ barras(grafico_ingresos, historial[0].mes|mes, historial[-1].mes|mes, nombre='Ingresos por período cubierto', unidad='Bs') }}
 </div></div>
 
 <div class="seccion-titulo"><h2>Últimos pagos registrados</h2></div>
@@ -136,16 +138,22 @@
     {% if ultimos %}
     {% call tabla_responsiva('Últimos pagos registrados', 'tabla-sticky-primera') %}
         <table>
-            <thead><tr><th>Atleta</th><th>Mes</th><th>Pagado el</th><th class="num">Monto</th><th></th></tr></thead>
+            <thead><tr><th>Atleta</th><th>Período cubierto</th><th>Fecha efectiva</th><th>Forma y nota</th><th class="num">Cuota actual</th><th class="num">Monto abonado</th><th></th></tr></thead>
             <tbody>
             {% for p in ultimos %}
+            {% set atleta_p = nombres.get(p.atleta_id) %}
             <tr>
                 <td class="nombre-celda">
-                    <a href="/atletas/{{ p.atleta_id }}">{{ nombres[p.atleta_id].nombre if p.atleta_id in nombres else '—' }}</a>
+                    {% if atleta_p %}
+                    <a href="/atletas/{{ p.atleta_id }}">{{ atleta_p.nombre }}</a>
+                    {% if not atleta_p.is_active %}{{ indicador('Baja', '') }}{% endif %}
+                    {% else %}—{% endif %}
                 </td>
                 <td>{{ p.periodo|mes }}</td>
                 <td>{{ p.fecha_pago|fecha_corta }}</td>
-                <td class="num mono-num">{{ p.monto|monto }}</td>
+                <td class="tenue">{{ p.metodo|capitalize }}{% if p.nota %} · {{ p.nota }}{% endif %}</td>
+                <td class="num mono-num">{{ (atleta_p.cuota_mensual|monto) if (atleta_p and atleta_p.cuota_mensual) else 'Sin cuota' }}</td>
+                <td class="num mono-num"><strong>{{ p.monto|monto }}</strong></td>
                 <td class="num">
                     <form method="post" action="/pagos/{{ p.id }}/borrar"
                           data-confirmar="¿Anular este pago? El mes va a volver a figurar como adeudado.">

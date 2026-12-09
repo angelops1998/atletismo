@@ -11,6 +11,7 @@ from ..auth import get_current_profesor
 from ..models.user import User
 from ..models.marca import Marca
 from ..services import pruebas
+from ..services.fechas_registro import entero_consulta
 from ..tiempo import hoy
 from ..urls import ruta_interna
 
@@ -57,11 +58,25 @@ def _valor(texto: str, clave: str) -> Decimal | None:
 @router.get("", response_class=HTMLResponse)
 async def lista(request: Request, db: Session = Depends(get_db)):
     user = get_current_profesor(request, db)
-    prueba = request.query_params.get("prueba") or ""
+    prueba = (request.query_params.get("prueba") or "").strip()
+    atleta_raw = request.query_params.get("atleta_id")
+    contexto = (request.query_params.get("contexto") or "").strip()
+    if contexto not in ("", "competencia", "entrenamiento"):
+        contexto = ""
+    try:
+        atleta_id = entero_consulta(atleta_raw, "atleta") if atleta_raw not in (None, "") else None
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     consulta = (db.query(Marca, User).join(User, User.id == Marca.atleta_id))
     if pruebas.existe(prueba):
         consulta = consulta.filter(Marca.prueba == prueba)
+    if atleta_id is not None:
+        consulta = consulta.filter(Marca.atleta_id == atleta_id)
+    if contexto == "competencia":
+        consulta = consulta.filter(Marca.es_competencia.is_(True))
+    elif contexto == "entrenamiento":
+        consulta = consulta.filter(Marca.es_competencia.is_(False))
     filas = consulta.order_by(Marca.fecha.desc(), Marca.id.desc()).limit(100).all()
 
     # Con una prueba elegida se arma el ranking del club: es la vista que el
@@ -74,10 +89,14 @@ async def lista(request: Request, db: Session = Depends(get_db)):
     # "mejor" lo mejor de lo reciente. Justo al revés de para qué sirve la pantalla.
     ranking = []
     if pruebas.existe(prueba):
-        historial = (db.query(Marca, User)
+        ranking_q = (db.query(Marca, User)
                      .join(User, User.id == Marca.atleta_id)
-                     .filter(Marca.prueba == prueba)
-                     .order_by(Marca.fecha, Marca.id).all())
+                     .filter(Marca.prueba == prueba))
+        if contexto == "competencia":
+            ranking_q = ranking_q.filter(Marca.es_competencia.is_(True))
+        elif contexto == "entrenamiento":
+            ranking_q = ranking_q.filter(Marca.es_competencia.is_(False))
+        historial = ranking_q.order_by(Marca.fecha, Marca.id).all()
         mejores: dict[int, Marca] = {}
         nombres: dict[int, User] = {}
         for marca, atleta in historial:
@@ -95,7 +114,10 @@ async def lista(request: Request, db: Session = Depends(get_db)):
         "filas": filas,
         "ranking": ranking,
         "prueba": prueba,
+        "atleta_id": atleta_id,
+        "contexto": contexto,
         "pruebas": pruebas,
+        "pruebas_meta": pruebas.metadatos(),
         "grupos": pruebas.grupos(),
         "categorias": pruebas.CATEGORIAS,
         "atletas": db.query(User).filter(User.role == "atleta", User.is_active.is_(True))

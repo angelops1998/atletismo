@@ -85,10 +85,38 @@ def _athlete_required(user) -> None:
                             detail="El parte diario lo carga cada atleta.")
 
 
+MOLESTIA_ETIQUETAS = {
+    "cuello": "Cuello",
+    "hombros": "Hombros",
+    "espalda": "Espalda",
+    "cadera": "Cadera",
+    "gluteos": "Glúteos",
+    "muslos": "Muslos",
+    "rodillas": "Rodillas",
+    "pantorrillas": "Pantorrillas",
+    "tobillos": "Tobillos",
+    "pies": "Pies",
+    "brazos": "Brazos",
+    "otro": "Otro",
+}
+
+
 def _parse_zonas(value: str):
     if not value:
         return []
     return [z.strip() for z in value.split(",") if z.strip()]
+
+
+def _parse_zonas_form(form) -> list[str]:
+    if hasattr(form, "getlist"):
+        items = form.getlist("molestia_zona")
+    else:
+        val = form.get("molestia_zona", "") if form else ""
+        items = [val] if val else []
+    salida = []
+    for item in items:
+        salida.extend(_parse_zonas(str(item)))
+    return salida
 
 
 def _parse_bool(value: str) -> bool:
@@ -342,10 +370,17 @@ def _render_form(request, user, db, *, parte=None, form=None, errors=None,
 
 def _render_mclean(request, user, parte, *, form=None, errors=None, message=None,
                    conflict=False, edit_state_token=None, discard_token=None, review_token=None, status_code=200):
+    zonas_seleccionadas = (
+        _parse_zonas_form(form) if form is not None
+        else (list(parte.molestia_zona) if parte and parte.molestia_zona else [])
+    )
     return templates.TemplateResponse(request, "atleta/parte_mclean.html", {
         **_base_context(user, parte=parte, form=form, errors=errors, message=message,
                         conflict=conflict, edit_state_token=edit_state_token, discard_token=discard_token),
         "mclean_items": MCLEAN_ITEMS, "session_types": MCLEAN_TYPES,
+        "rpe_escala": bienestar.RPE_ESCALA, "rpe_franjas": bienestar.RPE_FRANJAS,
+        "molestia_etiquetas": MOLESTIA_ETIQUETAS,
+        "zonas_seleccionadas": zonas_seleccionadas,
         "review_token": review_token,
     }, status_code=status_code)
 
@@ -355,7 +390,7 @@ def _parse_mclean_form(form):
     payload = {name: form.get(name, "") for name, _, _ in MCLEAN_ITEMS}
     payload.update({name: form.get(name, "") for name in (
         "horas_sueno", "molestia_zona_otra", "molestia_dolor", "afecta_entrenamiento", "detalle_sintomas", "comentarios")})
-    payload.update(version_cuestionario="mclean_1_5", molestia_zona=_parse_zonas(form.get("molestia_zona", "")))
+    payload.update(version_cuestionario="mclean_1_5", molestia_zona=_parse_zonas_form(form))
     for name in ("hay_molestia", "sintomas_enfermedad", "entreno_hoy"):
         payload[name] = form.get(name)
     payload["duracion_total_min"] = form.get("duracion_total_min", "")
@@ -398,7 +433,8 @@ async def guardar(
     form = await request.form()
     parte, edit_token, discard_token = pd.get_today_state(db, user.id, target_date)
     campos_repetibles = {"sesion_id", "sesion_tipo", "sesion_minutos", "sesion_rpe",
-                         "sesion_comentarios", "sesion_orden", "sessions", "delete_session_ids"}
+                         "sesion_comentarios", "sesion_orden", "sessions", "delete_session_ids",
+                         "molestia_zona"}
     if any(len(form.getlist(campo)) > 1 for campo in form if campo not in campos_repetibles):
         raise HTTPException(status_code=422, detail="El formulario contiene campos repetidos.")
     if not _es_parte_historico(parte):

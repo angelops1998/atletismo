@@ -1,7 +1,9 @@
 """Tomar lista de un día de entrenamiento."""
 from datetime import timedelta
+from urllib.parse import urlencode
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
+from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -11,6 +13,7 @@ from ..auth import get_current_profesor
 from ..models.user import User
 from ..models.asistencia import Asistencia, ESTADOS
 from ..tiempo import hoy
+from ..services import seguimiento_diario
 from ..services.fechas_registro import entero_consulta, estado_fecha, fecha_consulta
 
 router = APIRouter(prefix="/asistencia", tags=["asistencia"])
@@ -18,16 +21,30 @@ router = APIRouter(prefix="/asistencia", tags=["asistencia"])
 DIAS_RESUMEN = 30
 
 
+def _filtro_asistencia_query(fecha_iso: str, categoria: str = "", q: str = "") -> str:
+    params = [("fecha", fecha_iso)]
+    if categoria:
+        params.append(("categoria", categoria))
+    if q:
+        params.append(("q", q))
+    return urlencode(params)
+
+
 @router.get("", response_class=HTMLResponse)
 async def lista(request: Request, fecha: str | None = None,
+                categoria: str = "", q: str = "",
                 db: Session = Depends(get_db)):
     """La lista del día, con todos los atletas y su estado actual.
 
-    Se muestra el padrón entero y no solo a los presentes: tomar lista es marcar
-    quién falta, y para eso hay que ver a todos.
+    Se muestra el padrón entero por defecto y permite filtrar por categoría o
+    búsqueda desde pista sin perder la atomicidad del POST.
     """
     user = get_current_profesor(request, db)
     hoy_local = hoy()
+    categoria = (categoria or "").strip()
+    q = (q or "").strip()
+    if len(categoria) > 40 or len(q) > 150:
+        raise HTTPException(status_code=422, detail="El filtro supera el tamaño permitido.")
     try:
         dia = fecha_consulta(fecha, "fecha") or hoy_local
     except ValueError as exc:
@@ -35,9 +52,21 @@ async def lista(request: Request, fecha: str | None = None,
 
     marcadas = {a.atleta_id: a for a in db.query(Asistencia)
                 .filter(Asistencia.fecha == dia).all()}
-    atletas = (db.query(User)
-               .filter(User.role == "atleta", User.is_active.is_(True) | User.id.in_(marcadas))
-               .order_by(User.full_name, User.username).all())
+    consulta = (db.query(User)
+                .filter(User.role == "atleta", User.is_active.is_(True) | User.id.in_(marcadas)))
+    if categoria == "__sin__":
+        consulta = consulta.filter(or_(User.categoria.is_(None), User.categoria == ""))
+    elif categoria:
+        consulta = consulta.filter(User.categoria == categoria)
+    if q:
+        patron = "%" + q.lower().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        consulta = consulta.filter(
+            or_(
+                func.lower(func.coalesce(User.full_name, "")).like(patron, escape="\\"),
+                func.lower(User.username).like(patron, escape="\\"),
+            )
+        )
+    atletas = consulta.order_by(User.full_name, User.username).all()
 
     # Cuánto vino cada uno en el último mes: un atleta que baja la asistencia
     # normalmente está por dejar el club, y conviene llamarlo antes de que se vaya.
@@ -52,23 +81,38 @@ async def lista(request: Request, fecha: str | None = None,
             totales[0] += 1
 
     filas = []
+    resumen_dia = {"presente": 0, "ausente": 0, "justificado": 0, "sin_marcar": 0, "no_editable": 0}
     for a in atletas:
         presentes, tomadas = conteo.get(a.id, [0, 0])
         estado_dia = estado_fecha(a, dia, hoy_local)
+        editable = estado_dia in ("aplicable", "alta_desconocida")
+        estado_actual = marcadas[a.id].estado if a.id in marcadas else None
+        if editable:
+            if estado_actual in resumen_dia:
+                resumen_dia[estado_actual] += 1
+            else:
+                resumen_dia["sin_marcar"] += 1
+        else:
+            resumen_dia["no_editable"] += 1
         filas.append({
             "atleta": a, "estado_dia": estado_dia,
-            "editable": estado_dia in ("aplicable", "alta_desconocida"),
-            "estado": marcadas[a.id].estado if a.id in marcadas else None,
+            "editable": editable,
+            "estado": estado_actual,
             "presentes": presentes,
             "tomadas": tomadas,
             "pct": round(presentes / tomadas * 100) if tomadas else None,
         })
 
+    solo_filtros = urlencode([p for p in (("categoria", categoria), ("q", q)) if p[1]])
     return templates.TemplateResponse(request, "panel/asistencia.html", {
         "user": user, "dia": dia, "filas": filas, "estados": ESTADOS,
         "anterior": dia - timedelta(days=1), "siguiente": dia + timedelta(days=1),
         "es_hoy": dia == hoy_local,
         "fecha_futura": dia > hoy_local,
+        "categoria": categoria, "q": q,
+        "categorias": seguimiento_diario.categorias_club(db),
+        "solo_filtros": solo_filtros,
+        "resumen_dia": resumen_dia,
         "guardado": request.query_params.get("ok") == "1",
     })
 
@@ -127,4 +171,7 @@ async def guardar(request: Request, db: Session = Depends(get_db)):
     except IntegrityError as exc:
         db.rollback()
         raise HTTPException(status_code=409, detail="La lista cambió. Recargala e intentá de nuevo.") from exc
-    return RedirectResponse(url=f"/asistencia?fecha={dia.isoformat()}&ok=1", status_code=302)
+    categoria = (request.query_params.get("categoria") or "").strip()[:40]
+    q = (request.query_params.get("q") or "").strip()[:150]
+    destino = f"/asistencia?{_filtro_asistencia_query(dia.isoformat(), categoria, q)}&ok=1"
+    return RedirectResponse(url=destino, status_code=302)

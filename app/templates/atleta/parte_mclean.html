@@ -19,22 +19,22 @@
 {% endblock %}
 
 {% block contenido %}
-<noscript><style>#bloque-entrenamiento, #bloque-molestia, #bloque-sintomas { display: block; }</style><p class="apunte">Sin JavaScript, todos los apartados están visibles. Completá los detalles solo cuando respondas Sí.</p></noscript>
+<noscript><style>#bloque-entrenamiento, #bloque-molestia, #bloque-molestia-otra, #bloque-sintomas { display: block; }</style><p class="apunte">Sin JavaScript, todos los apartados están visibles. Completá los detalles solo cuando respondas Sí o marques «Otro».</p></noscript>
 {% if errores %}
-<div class="aviso aviso-error" style="margin-bottom:14px">
+<div class="aviso aviso-error aviso-separado">
     <strong>Corregí los errores antes de guardar:</strong>
     <ul>{% for e in errores %}<li>{{ e }}</li>{% endfor %}</ul>
 </div>
 {% endif %}
 
 {% if conflict %}
-<div class="aviso aviso-error" style="margin-bottom:14px">
+<div class="aviso aviso-error aviso-separado">
     <strong>{{ message or "Tu información está desactualizada." }}</strong>
-    <p style="margin:6px 0 0">Los datos que cargaste no se guardaron: el registro cambió mientras lo editabas. Los valores que enviaste se mantienen en el formulario; a continuación ves el registro actual del servidor. Los datos del servidor son los autoritativos y nunca se sobresalieron con tu envío.</p>
+    <p>Los datos que cargaste no se guardaron: el registro cambió mientras lo editabas. Los valores que enviaste se mantienen en el formulario; a continuación ves el registro actual del servidor. Los datos del servidor son los autoritativos y nunca se sobresalieron con tu envío.</p>
 </div>
 
 {% if parte %}
-<div class="card" style="margin-bottom:14px">
+<div class="card">
     <div class="card-head"><h3>Registro actual en el servidor (autoritativo)</h3></div>
     <div class="card-body">
         <p class="apunte">Este es el valor que prevalece hoy. Tu envío no se aplicó a este registro.</p>
@@ -78,7 +78,7 @@
 {% endif %}
 
 {% if parte and not conflict %}
-<div class="aviso aviso-info" style="margin-bottom:14px">
+<div class="aviso aviso-info aviso-separado">
     Ya cargaste hoy. Si algo cambió, corregilo y volvé a guardar.
 </div>
 {% endif %}
@@ -88,7 +88,7 @@
     <input type="hidden" name="edit_state_token" value="{{ edit_state_token or '' }}">
     {% if review_token %}
     <input type="hidden" name="review_token" value="{{ review_token }}">
-    <div class="aviso aviso-info" style="margin-bottom:14px">
+    <div class="aviso aviso-info aviso-separado">
         <label><input type="checkbox" name="confirmar_revision" value="si">
             Revisé el registro actual y confirmo que quiero guardar mi borrador.</label>
     </div>
@@ -106,10 +106,10 @@
         <div class="card-body mclean-bienestar">
             <p class="apunte">Contestá pensando en cómo te sentís antes de entrenar. Revisá la guía de valores de cada indicador.</p>
             {% for campo, etiqueta, descriptores in mclean_items %}
-            <div class="campo">
-                <fieldset class="campo" style="border:0;padding:0"><legend class="lbl">{{ etiqueta }}</legend>
-                {{ escala_num(campo, dato(campo), 1, 5, requerido=true, descriptores=descriptores) }}</fieldset>
-            </div>
+            <fieldset class="campo campo-grupo">
+                <legend class="lbl">{{ etiqueta }}</legend>
+                {{ escala_num(campo, dato(campo), 1, 5, requerido=true, descriptores=descriptores) }}
+            </fieldset>
             {% endfor %}
         </div>
     </div>
@@ -132,28 +132,32 @@
     <div class="card">
         <div class="card-head"><h3>C · Entrenamiento</h3></div>
         <div class="card-body">
-            <div class="campo"><div class="lbl">¿Entrenaste hoy?</div>
+            <fieldset class="campo campo-grupo">
+                <legend class="lbl">¿Entrenaste hoy?</legend>
                 {% if form is not none %}{% set entreno = 'si' if form.get('entreno_hoy') == 'si' else 'no' %}
                 {% elif parte %}{% set entreno = 'si' if parte.entreno_hoy else 'no' %}
                 {% else %}{% set entreno = 'no' %}{% endif %}
                 {{ binario('entreno_hoy', entreno, abre='bloque-entrenamiento') }}
-            </div>
+            </fieldset>
             <div id="bloque-entrenamiento" class="condicional {{ 'abierto' if entreno == 'si' }}">
-                <label for="tipo_entrenamiento_diario">Tipo de entrenamiento (obligatorio si entrenaste)</label>
-                <select name="tipo_entrenamiento_diario" id="tipo_entrenamiento_diario" data-requerido-condicional>
-                    <option value="">Elegí una opción</option>
-                    {% for codigo, etiqueta in session_types %}<option value="{{ codigo }}" {{ 'selected' if dato('tipo_entrenamiento_diario')|trim == codigo }}>{{ etiqueta }}</option>{% endfor %}
-                </select>
-                <label for="rpe_diario">Valoración sesión RPE 1-10 (obligatorio si entrenaste)</label>
-                <select name="rpe_diario" id="rpe_diario" data-requerido-condicional>
-                    <option value="">Elegí una opción</option>
-                    {% for valor in range(1, 11) %}<option value="{{ valor }}" {{ 'selected' if dato('rpe_diario')|trim == valor|string }}>{{ valor }}</option>{% endfor %}
-                </select>
-                <label for="duracion_total_min">Duración total del entrenamiento (minutos, obligatorio si entrenaste)</label>
-                <input type="number" id="duracion_total_min" name="duracion_total_min" min="1" max="1440" step="1"
-                       inputmode="numeric" data-requerido-condicional aria-describedby="ayuda-duracion"
-                       value="{{ dato('duracion_total_min') }}">
-                <p class="ayuda" id="ayuda-duracion">Incluí calentamiento, descansos, trabajo principal y vuelta a la calma. Enteros entre 1 y 1440 minutos.</p>
+                <div class="campo">
+                    <label for="tipo_entrenamiento_diario">Tipo de entrenamiento (obligatorio si entrenaste)</label>
+                    <select name="tipo_entrenamiento_diario" id="tipo_entrenamiento_diario" data-requerido-condicional>
+                        <option value="">Elegí una opción</option>
+                        {% for codigo, etiqueta in session_types %}<option value="{{ codigo }}" {{ 'selected' if dato('tipo_entrenamiento_diario')|trim == codigo }}>{{ etiqueta }}</option>{% endfor %}
+                    </select>
+                </div>
+                <fieldset class="campo campo-grupo">
+                    <legend class="lbl">Valoración sesión RPE 1–10 (obligatorio si entrenaste)</legend>
+                    {{ escala_rpe('rpe_diario', dato('rpe_diario'), rpe_escala, rpe_franjas, requerido_condicional=true) }}
+                </fieldset>
+                <div class="campo">
+                    <label for="duracion_total_min">Duración total del entrenamiento (minutos, obligatorio si entrenaste)</label>
+                    <input type="number" id="duracion_total_min" name="duracion_total_min" min="1" max="1440" step="1"
+                           inputmode="numeric" data-requerido-condicional aria-describedby="ayuda-duracion"
+                           value="{{ dato('duracion_total_min') }}">
+                    <p class="ayuda" id="ayuda-duracion">Incluí calentamiento, descansos, trabajo principal y vuelta a la calma. Enteros entre 1 y 1440 minutos.</p>
+                </div>
                 {% if parte and parte.rpe_diario is none %}<p class="ayuda">RPE diario: No registrado.</p>{% endif %}
                 {% if parte and parte.sesiones %}<p class="ayuda">Las sesiones registradas anteriormente se conservan.</p>{% endif %}
             </div>
@@ -164,8 +168,8 @@
     <div class="card">
         <div class="card-head"><h3>D · Molestias</h3></div>
         <div class="card-body">
-            <div class="campo">
-                <div class="lbl">¿Tenés alguna molestia o dolor?</div>
+            <fieldset class="campo campo-grupo">
+                <legend class="lbl">¿Tenés alguna molestia o dolor?</legend>
                 {% if form is not none and 'hay_molestia' in form %}
                     {% set molestia = 'si' if form.get('hay_molestia') == 'si' else 'no' %}
                 {% elif parte %}
@@ -174,34 +178,41 @@
                     {% set molestia = 'no' %}
                 {% endif %}
                 {{ binario('hay_molestia', molestia, abre='bloque-molestia') }}
-            </div>
+            </fieldset>
 
             <div id="bloque-molestia" class="condicional {{ 'abierto' if molestia == 'si' }}">
-                <div class="campo">
-                    <label for="molestia_zona">¿En qué parte del cuerpo?</label>
-                    <input type="text" id="molestia_zona" name="molestia_zona" list="zonas-molestia"
-                           value="{{ dato('molestia_zona') }}"
-                           placeholder="Ej: rodillas, isquiotibial derecho">
-                    <datalist id="zonas-molestia">
-                        {% for z in molestia_zonas %}<option value="{{ z }}">{% endfor %}
-                    </datalist>
-                    <p class="ayuda">Valores permitidos: {{ molestia_zonas|join(', ') }}. Si elegís "otro", completá el campo de abajo.</p>
+                <fieldset class="campo campo-grupo">
+                    <legend class="lbl">¿En qué parte del cuerpo? (podés elegir una o varias)</legend>
+                    <div class="zonas-checks" id="zonas-molestia">
+                        {% for z in molestia_zonas %}
+                        <label class="check-chip">
+                            <input type="checkbox" name="molestia_zona" value="{{ z }}"
+                                   {% if z in zonas_seleccionadas %}checked{% endif %}
+                                   {% if z == 'otro' %}data-abre-check="bloque-molestia-otra"{% endif %}>
+                            <span>{{ molestia_etiquetas.get(z, z|capitalize) }}</span>
+                        </label>
+                        {% endfor %}
+                    </div>
+                    <p class="ayuda">Si elegís «Otro», completá el detalle de abajo.</p>
+                </fieldset>
+                <div id="bloque-molestia-otra" class="condicional {{ 'abierto' if 'otro' in zonas_seleccionadas }}">
+                    <div class="campo">
+                        <label for="molestia_zona_otra">Zona «otra»</label>
+                        <input type="text" id="molestia_zona_otra" name="molestia_zona_otra" maxlength="120"
+                               data-requerido-check
+                               value="{{ dato('molestia_zona_otra') }}"
+                               placeholder="Especificá la otra zona (máx. 120 caracteres)">
+                        <p class="ayuda">Obligatorio solo si marcaste «Otro»; en caso contrario se descarta.</p>
+                    </div>
                 </div>
-                <div class="campo">
-                    <div class="lbl">¿Cuánto te duele? (1 apenas — 10 muchísimo)</div>
-                    {{ escala_num('molestia_dolor', dato('molestia_dolor'), 1, 10) }}
-                </div>
-                <div class="campo">
-                    <div class="lbl">¿Te afecta para entrenar? (0 nada — 3 mucho)</div>
-                    {{ escala_num('afecta_entrenamiento', dato('afecta_entrenamiento'), 0, 3) }}
-                </div>
-                <div class="campo">
-                    <label for="molestia_zona_otra">Zona "otra"</label>
-                    <input type="text" id="molestia_zona_otra" name="molestia_zona_otra" maxlength="120"
-                           value="{{ dato('molestia_zona_otra') }}"
-                           placeholder="Especificá la otra zona (máx. 120 caracteres)">
-                    <p class="ayuda">Obligatorio solo si en "parte del cuerpo" elegís "otro"; en caso contrario el servidor lo descarta.</p>
-                </div>
+                <fieldset class="campo campo-grupo">
+                    <legend class="lbl">¿Cuánto te duele? (1 apenas — 10 muchísimo)</legend>
+                    {{ escala_num('molestia_dolor', dato('molestia_dolor'), 1, 10, requerido_condicional=true) }}
+                </fieldset>
+                <fieldset class="campo campo-grupo">
+                    <legend class="lbl">¿Te afecta para entrenar? (0 nada — 3 mucho)</legend>
+                    {{ escala_num('afecta_entrenamiento', dato('afecta_entrenamiento'), 0, 3, descriptores={0: 'Nada', 1: 'Poco', 2: 'Bastante', 3: 'Mucho'}, requerido_condicional=true) }}
+                </fieldset>
             </div>
         </div>
     </div>
@@ -210,8 +221,8 @@
     <div class="card">
         <div class="card-head"><h3>E · Síntomas de enfermedad</h3></div>
         <div class="card-body">
-            <div class="campo">
-                <div class="lbl">¿Te sentiste enfermo hoy?</div>
+            <fieldset class="campo campo-grupo">
+                <legend class="lbl">¿Te sentiste enfermo hoy?</legend>
                 {% if form is not none and 'sintomas_enfermedad' in form %}
                     {% set sintomas = 'si' if form.get('sintomas_enfermedad') == 'si' else 'no' %}
                 {% elif parte %}
@@ -220,7 +231,7 @@
                     {% set sintomas = 'no' %}
                 {% endif %}
                 {{ binario('sintomas_enfermedad', sintomas, abre='bloque-sintomas') }}
-            </div>
+            </fieldset>
             <div id="bloque-sintomas" class="condicional {{ 'abierto' if sintomas == 'si' }}">
                 <div class="campo">
                     <label for="detalle_sintomas">Detallá los síntomas (opcional)</label>
@@ -243,7 +254,7 @@
         </div>
     </div>
 
-    <div style="margin-top:16px">
+    <div class="bloque-envio">
         <button type="submit" class="btn btn-primario btn-bloque btn-grande">
             {{ icono('check') }} {{ 'Guardar los cambios' if parte else 'Enviar mi parte' }}
         </button>

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_iconos.html" import icono %}
-{% from "_componentes.html" import tabla_responsiva, estado_vacio %}
+{% from "_componentes.html" import kpi, indicador, tabla_responsiva, estado_vacio %}
 {% block title %}Marcas — {{ club.club_nombre }}{% endblock %}
 
 {% block barra %}
@@ -14,33 +14,37 @@
 
 {% block contenido %}
 {% if error == 'valor' %}
-<div class="aviso aviso-error" style="margin-bottom:14px">
+<div class="aviso aviso-error aviso-separado">
     La marca no se entendió. Escribila como 12.34, como 4:32.10 en las pruebas largas
-    o como 1:45:30 en la marcha; en las combinadas van los puntos.
+    o como 1:45:30 en la marcha; en las combinadas van los puntos enteros.
 </div>
 {% elif error == 'prueba' %}
-<div class="aviso aviso-error" style="margin-bottom:14px">Elegí una prueba.</div>
+<div class="aviso aviso-error aviso-separado">Elegí una prueba.</div>
 {% elif error == 'viento' %}
-<div class="aviso aviso-error" style="margin-bottom:14px">
-    El viento va en m/s, con signo: 1.8 a favor, -0.4 en contra.
+<div class="aviso aviso-error aviso-separado">
+    El viento va en m/s, con signo y dentro de ±20 m/s: por ejemplo 1.8 a favor, -0.4 en contra.
 </div>
 {% endif %}
 
 <div class="card">
-    <div class="card-head"><h3>Cargar una marca</h3></div>
+    <div class="card-head">
+        <h3>Cargar una marca</h3>
+        <span class="tenue">Se conservan todos los intentos</span>
+    </div>
     <form method="post" action="/marcas" class="card-body">
         {{ csrf_input(request) }}
+        {% if prueba %}<input type="hidden" name="volver" value="/marcas?prueba={{ prueba|urlencode }}">{% endif %}
         <div class="campo">
             <label for="atleta_id">Atleta</label>
             <select id="atleta_id" name="atleta_id" required data-elige-categoria="cat_prueba">
                 <option value="">Elegir…</option>
                 {% for a in atletas %}
-                <option value="{{ a.id }}" data-categoria="{{ pruebas.planilla_de(a) or '' }}">{{ a.nombre }}</option>
+                <option value="{{ a.id }}" data-categoria="{{ pruebas.planilla_de(a) or '' }}" {% if atleta_id == a.id %}selected{% endif %}>{{ a.nombre }}{% if a.categoria %} · {{ a.categoria }}{% endif %}</option>
                 {% endfor %}
             </select>
         </div>
-        <div class="campo">
-            <div class="lbl">Planilla de pruebas</div>
+        <fieldset class="campo campo-grupo">
+            <legend class="lbl">Planilla de pruebas</legend>
             {# Filtra el desplegable de abajo sin recargar. Sin JavaScript se
                ven todas las pruebas, que también sirve. #}
             <div class="binario binario-4" id="cat_prueba">
@@ -51,27 +55,35 @@
                 <label for="cat_{{ clave }}">{{ nom }}</label>
                 {% endfor %}
             </div>
-        </div>
+        </fieldset>
         <div class="campo">
             <label for="prueba">Prueba</label>
-            <select id="prueba" name="prueba" required>
+            <select id="prueba" name="prueba" required data-guia-prueba="guia-prueba">
                 <option value="">Elegir…</option>
                 {% for grupo, lista in grupos.items() %}
                 <optgroup label="{{ grupo }}">
                     {% for clave, nom, cats in lista %}
-                    <option value="{{ clave }}" data-cat="{{ cats|join(' ') }}" {% if clave == prueba %}selected{% endif %}>{{ nom }}</option>
+                    {% set meta = pruebas_meta[clave] %}
+                    <option value="{{ clave }}"
+                            data-cat="{{ cats|join(' ') }}"
+                            data-unidad="{{ meta.unidad }}"
+                            data-precision="{{ meta.precision }}"
+                            data-ejemplo="{{ meta.ejemplo }}"
+                            data-sentido="{{ meta.sentido }}"
+                            data-viento="{{ 'si' if meta.viento else 'no' }}"
+                            {% if clave == prueba %}selected{% endif %}>{{ nom }} ({{ meta.unidad }})</option>
                     {% endfor %}
                 </optgroup>
                 {% endfor %}
             </select>
+            <div id="guia-prueba" class="ayuda">Elegí una prueba para ver unidad, precisión y formato esperado.</div>
         </div>
         <div class="fila-3">
             <div class="campo">
-                <label for="valor">Marca</label>
+                <label for="valor">Marca <span id="unidad-marca-label" class="tenue"></span></label>
                 <input type="text" id="valor" name="valor" required inputmode="decimal"
                        placeholder="12.34 · 5.87 · 4:32.10">
-                <div class="ayuda">Segundos, metros o puntos (combinadas). En las pruebas largas
-                    se acepta minutos:segundos, y horas:minutos:segundos en la marcha.</div>
+                <div class="ayuda">Segundos (0.01 s), metros (0.01 m) o puntos enteros. En pruebas largas se acepta mm:ss.cc, y h:mm:ss en 21 km marcha.</div>
             </div>
             <div class="campo">
                 <label for="fecha">Fecha</label>
@@ -80,6 +92,7 @@
             <div class="campo">
                 <label for="viento">Viento (m/s)</label>
                 <input type="text" id="viento" name="viento" inputmode="decimal" placeholder="+1.2">
+                <div class="ayuda" id="ayuda-viento">Solo carreras rectas hasta 200 m, vallas y saltos horizontales.</div>
             </div>
         </div>
         <div class="fila-2">
@@ -93,46 +106,91 @@
                 <input type="text" id="lugar" name="lugar" maxlength="120">
             </div>
         </div>
-        <div class="campo">
-            <div class="lbl">¿Fue en competencia?</div>
-            <div class="binario">
-                <input type="radio" id="comp_si" name="es_competencia" value="si">
-                <label for="comp_si">En competencia</label>
-                <input type="radio" id="comp_no" name="es_competencia" value="no" checked>
-                <label for="comp_no">En entrenamiento</label>
+        <div class="fila-2">
+            <fieldset class="campo campo-grupo">
+                <legend class="lbl">¿Fue en competencia?</legend>
+                <div class="binario">
+                    <input type="radio" id="comp_si" name="es_competencia" value="si">
+                    <label for="comp_si">En competencia</label>
+                    <input type="radio" id="comp_no" name="es_competencia" value="no" checked>
+                    <label for="comp_no">En entrenamiento</label>
+                </div>
+            </fieldset>
+            <div class="campo">
+                <label for="nota">Nota / intento (opcional)</label>
+                <input type="text" id="nota" name="nota" maxlength="200" placeholder="Ej: Serie 2 · Intento 3">
+                <div class="ayuda">Útil cuando el atleta registra más de un intento en el mismo día.</div>
             </div>
         </div>
         <button type="submit" class="btn btn-primario btn-bloque">Guardar la marca</button>
     </form>
 </div>
 
-<div class="seccion-titulo"><h2>Ranking del club</h2></div>
-<div class="card">
-    <form method="get" action="/marcas" class="card-body" style="padding-bottom:0">
-        <div class="campo">
-            <label for="filtro">Ver el ranking de</label>
-            <select id="filtro" name="prueba" data-autoenviar>
-                <option value="">Elegir una prueba…</option>
-                {% for grupo, lista in grupos.items() %}
-                <optgroup label="{{ grupo }}">
-                    {% for clave, nom, cats in lista %}
-                    <option value="{{ clave }}" {% if clave == prueba %}selected{% endif %}>{{ nom }}</option>
+<div class="seccion-titulo"><h2>Filtrar ranking y marcas</h2></div>
+<form method="get" action="/marcas" class="card filtros-panel" aria-label="Filtrar ranking y marcas">
+    <div class="card-body">
+        <div class="filtros-grid">
+            <div class="campo">
+                <label for="filtro">Prueba (habilita el ranking del club)</label>
+                <select id="filtro" name="prueba" data-autoenviar>
+                    <option value="">Todas las pruebas…</option>
+                    {% for grupo, lista in grupos.items() %}
+                    <optgroup label="{{ grupo }}">
+                        {% for clave, nom, cats in lista %}
+                        <option value="{{ clave }}" {% if clave == prueba %}selected{% endif %}>{{ nom }} ({{ pruebas.unidad(clave) }})</option>
+                        {% endfor %}
+                    </optgroup>
                     {% endfor %}
-                </optgroup>
-                {% endfor %}
-            </select>
+                </select>
+            </div>
+            <div class="campo">
+                <label for="filtro-atleta">Atleta (solo en últimas marcas)</label>
+                <select id="filtro-atleta" name="atleta_id">
+                    <option value="">Todos los atletas</option>
+                    {% for a in atletas %}
+                    <option value="{{ a.id }}" {% if atleta_id == a.id %}selected{% endif %}>{{ a.nombre }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="campo">
+                <label for="filtro-contexto">Contexto</label>
+                <select id="filtro-contexto" name="contexto">
+                    <option value="">Competencia y entrenamiento</option>
+                    <option value="competencia" {% if contexto == 'competencia' %}selected{% endif %}>Solo competencia</option>
+                    <option value="entrenamiento" {% if contexto == 'entrenamiento' %}selected{% endif %}>Solo entrenamiento</option>
+                </select>
+            </div>
         </div>
-    </form>
+        <div class="acciones">
+            <button type="submit" class="btn btn-sm btn-primario">Filtrar</button>
+            {% if prueba or atleta_id or contexto %}
+            <a href="/marcas" class="btn btn-sm">Limpiar filtros</a>
+            {% endif %}
+        </div>
+    </div>
+</form>
 
+<div class="seccion-titulo">
+    <h2>Ranking del club</h2>
+    {% if prueba %}<span class="tenue">{{ pruebas.nombre(prueba) }} · {{ pruebas.precision_texto(prueba) }} · {{ 'Menor es mejor' if pruebas.menor_es_mejor(prueba) else 'Mayor es mejor' }}</span>{% endif %}
+</div>
+<div class="card">
     {% if ranking %}
     <div class="lista">
         {% for r in ranking %}
         <a href="/atletas/{{ r.atleta.id }}" class="item">
             <span class="avatar">{{ loop.index }}</span>
             <div class="item-txt">
-                <div class="item-nombre">{{ r.atleta.nombre }}</div>
-                <div class="item-sub">{{ r.marca.fecha|fecha_corta }}
-                    {%- if r.marca.competencia %} · {{ r.marca.competencia }}{% endif %}</div>
+                <div class="item-nombre">
+                    {{ r.atleta.nombre }}
+                    {% if not r.atleta.is_active %}{{ indicador('Baja actual', '') }}{% endif %}
+                </div>
+                <div class="item-sub">
+                    {{ r.marca.fecha|fecha_corta }}
+                    · {{ 'Competencia' if r.marca.es_competencia else 'Entrenamiento' }}
+                    {%- if r.marca.competencia %} ({{ r.marca.competencia }}){% endif -%}
+                    {%- if r.marca.viento is not none %} · Viento {{ pruebas.formatear_viento(r.marca.viento) }}{% endif -%}
+                </div>
             </div>
             <div class="item-fin">
                 <strong class="mono-num">{{ pruebas.formatear(r.marca.prueba, r.marca.valor) }}</strong>
@@ -142,23 +200,32 @@
     </div>
     {% elif prueba %}
     <div class="card-body">{{ estado_vacio('Todavía no hay marcas cargadas en esta prueba.', 'marcas', compacto=true) }}</div>
+    {% else %}
+    <div class="card-body">{{ estado_vacio('Elegí una prueba arriba para ver el ranking histórico del club.', 'marcas', compacto=true) }}</div>
     {% endif %}
 </div>
 
-<div class="seccion-titulo"><h2>Últimas marcas cargadas</h2></div>
+<div class="seccion-titulo">
+    <h2>Últimas marcas cargadas</h2>
+    <span class="tenue">{{ filas|length }} registros mostrados (máx. 100 · todos los intentos del mismo día)</span>
+</div>
 <div class="card">
     {% if filas %}
     {% call tabla_responsiva('Últimas marcas cargadas', 'tabla-sticky-primera') %}
         <table>
-            <thead><tr><th>Fecha</th><th>Atleta</th><th>Prueba</th><th class="num">Marca</th><th>Dónde</th><th></th></tr></thead>
+            <thead><tr><th>Fecha</th><th>Atleta</th><th>Prueba</th><th class="num">Marca</th><th class="num">Viento</th><th>Contexto / Nota</th><th></th></tr></thead>
             <tbody>
             {% for m, a in filas %}
             <tr>
                 <td>{{ m.fecha|fecha_corta }}</td>
                 <td class="nombre-celda"><a href="/atletas/{{ a.id }}">{{ a.nombre }}</a></td>
-                <td>{{ pruebas.nombre(m.prueba) }}</td>
+                <td>{{ pruebas.nombre(m.prueba) }} <span class="tenue">({{ pruebas.unidad(m.prueba) }})</span></td>
                 <td class="num mono-num"><strong>{{ pruebas.formatear(m.prueba, m.valor) }}</strong></td>
-                <td class="tenue">{{ m.competencia or m.lugar or 'Entrenamiento' }}</td>
+                <td class="num mono-num">{{ pruebas.formatear_viento(m.viento) }}</td>
+                <td class="tenue">
+                    {{ m.competencia or m.lugar or ('Competencia' if m.es_competencia else 'Entrenamiento') }}
+                    {%- if m.nota %} · {{ m.nota }}{% endif -%}
+                </td>
                 <td class="num">
                     <form method="post" action="/marcas/{{ m.id }}/borrar"
                           data-confirmar="¿Borrar esta marca?">
@@ -172,7 +239,7 @@
         </table>
     {% endcall %}
     {% else %}
-    <div class="card-body">{{ estado_vacio('Todavía no hay marcas cargadas.', 'marcas', compacto=true) }}</div>
+    <div class="card-body">{{ estado_vacio('No hay marcas que coincidan con el filtro elegido.', 'marcas', compacto=true) }}</div>
     {% endif %}
 </div>
 {% endblock %}
