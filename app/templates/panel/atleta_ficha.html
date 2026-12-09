@@ -2,6 +2,7 @@
 {% extends "base.html" %}
 {% from "_iconos.html" import icono %}
 {% from "_graficos.html" import linea %}
+{% from "_componentes.html" import tabla_responsiva, estado_vacio %}
 {% block title %}{{ atleta.nombre }} — {{ club.club_nombre }}{% endblock %}
 
 {% block barra %}
@@ -38,7 +39,7 @@
 {% endif %}
 
 <div class="seccion-titulo"><h2>Resumen diario</h2><span class="tenue">{{ resumen_diario.reportes }} partes en el período seleccionado</span></div>
-<form method="get" action="/atletas/{{ atleta.id }}" class="filtros-fecha">
+<form method="get" action="/atletas/{{ atleta.id }}" class="filtros-fecha filtros-barra" aria-label="Filtrar historial del atleta">
     <label for="desde-diario">Desde</label><input id="desde-diario" type="date" name="desde" value="{{ desde_diario.isoformat() if desde_diario else '' }}">
     <label for="hasta-diario">Hasta</label><input id="hasta-diario" type="date" name="hasta" value="{{ hasta_diario.isoformat() if hasta_diario else '' }}">
     <button class="btn btn-sm btn-primario" type="submit">Filtrar</button>
@@ -96,7 +97,7 @@
 <div class="split">
     {% for campo, config in campos_graficos_diarios.items() %}
     <div class="card"><div class="card-head"><h3>{{ config[0] }}</h3><span class="tenue">{{ config[3] }}</span></div>
-        <div class="card-body">{{ linea(graficos_diarios[campo], resumen_diario.primera_fecha|fecha_corta if resumen_diario.primera_fecha else '', resumen_diario.ultima_fecha|fecha_corta if resumen_diario.ultima_fecha else '', rango=true) }}
+        <div class="card-body">{{ linea(graficos_diarios[campo], resumen_diario.primera_fecha|fecha_corta if resumen_diario.primera_fecha else '', resumen_diario.ultima_fecha|fecha_corta if resumen_diario.ultima_fecha else '', rango=true, nombre=config[0], unidad=config[3]) }}
             <p class="apunte">Observaciones en orden cronológico. Un corte indica un día sin parte; no se le asigna cero.</p>
         </div>
     </div>
@@ -106,7 +107,7 @@
 
 <div class="seccion-titulo"><h2>Historial diario</h2><span class="tenue">{{ total_reportes_diarios }} partes · página {{ pagina_diaria }} de {{ paginas_diarias }}</span></div>
 {% if reportes_diarios %}
-<div class="card"><div class="tabla-scroll"><table class="tabla-historial-diario">
+<div class="card">{% call tabla_responsiva('Historial diario del atleta', 'tabla-sticky-primera') %}<table class="tabla-historial-diario">
     <thead><tr><th>Fecha</th><th class="num">Sueño</th><th class="num">Fatiga</th><th class="num">Dolor muscular</th><th class="num">Estrés</th><th class="num">Ánimo</th><th class="num">Horas</th><th>Entrenamiento</th><th class="num">Sesiones</th><th>Molestia</th><th>Síntomas</th><th>Comentario</th><th></th></tr></thead>
     <tbody>{% for r in reportes_diarios %}<tr>
         <td>{{ r.fecha|fecha_corta }} · {{ 'McLean 1–5' if r.version_cuestionario == 'mclean_1_5' else 'Histórico 1–10' }}</td>
@@ -121,7 +122,7 @@
         <td class="comentario-resumen">{% if r.comentarios %}{{ r.comentarios[:72] }}{% if r.comentarios|length > 72 %}…{% endif %}{% else %}—{% endif %}</td>
         <td><a class="btn btn-sm" href="/atletas/{{ atleta.id }}?desde={{ r.fecha.isoformat() }}&hasta={{ r.fecha.isoformat() }}#reporte-{{ r.id }}">Detalle</a></td>
     </tr>{% endfor %}</tbody>
-</table></div></div>
+</table>{% endcall %}</div>
 <div class="lista-reportes">
     {% for r in reportes_diarios %}
     <details class="card reporte-diario" id="reporte-{{ r.id }}" {% if request.query_params.get('desde') == r.fecha.isoformat() and request.query_params.get('hasta') == r.fecha.isoformat() %}open{% endif %}>
@@ -144,14 +145,14 @@
             <div class="seccion-titulo"><h3>Entrenamiento principal planificado</h3></div>
             {% if r.entrenamiento_principal %}
             {% set p = r.entrenamiento_principal %}
-            <div class="tabla-scroll"><table class="tabla-detalle-diario"><tbody>
+            {% call tabla_responsiva('Entrenamiento principal planificado') %}<table class="tabla-detalle-diario"><tbody>
                 <tr><th>Estructura</th><td>{{ 'Aeróbico' if p.estructura_tipo == 'aerobico' else 'Velocidad' }}</td></tr>
                 <tr><th>Series × repeticiones por serie</th><td>{{ p.series }} × {{ p.repeticiones_por_serie }} ({{ p.series * p.repeticiones_por_serie }} repeticiones)</td></tr>
                 <tr><th>Distancia por repetición</th><td>{{ p.distancia_m }} m</td></tr>
                 <tr><th>Descanso micro</th><td>{{ p.descanso_micro_min_s|mmss }}–{{ p.descanso_micro_max_s|mmss }}</td></tr>
                 <tr><th>Descanso macro</th><td>{{ p.descanso_macro_min_s|mmss }}–{{ p.descanso_macro_max_s|mmss }}</td></tr>
                 <tr><th>Tiempo estimado por repetición</th><td>{{ p.tiempo_rep_min_s|mmss }}–{{ p.tiempo_rep_max_s|mmss }}</td></tr>
-            </tbody></table></div>
+            </tbody></table>{% endcall %}
             {% elif not r.entreno_hoy %}<p>El atleta indicó que no entrenó. No se registra una estructura principal.</p>
             {% else %}<p class="tenue">Entrenó, sin estructura principal guardada en este registro.</p>{% endif %}
 
@@ -189,7 +190,7 @@
 </nav>
 {% endif %}
 {% else %}
-<div class="card"><div class="card-body"><div class="vacio">{{ icono('parte') }}<p>{% if desde_diario or hasta_diario %}No hay partes diarios en el período seleccionado.{% else %}Todavía no hay partes diarios para este atleta.{% endif %}</p></div></div></div>
+<div class="card"><div class="card-body">{{ estado_vacio('No hay partes diarios en el período seleccionado.' if (desde_diario or hasta_diario) else 'Todavía no hay partes diarios para este atleta.', 'parte', compacto=true) }}</div></div>
 {% endif %}
 
 <div class="seccion-titulo">
@@ -211,8 +212,8 @@
         </div>
     </div>
     <div class="card-body">
-        {% if r.marcas|length > 1 %}{{ linea(r.grafico) }}{% endif %}
-        <div class="tabla-scroll">
+        {% if r.marcas|length > 1 %}{{ linea(r.grafico, r.marcas[0].fecha|fecha_corta, r.marcas[-1].fecha|fecha_corta, rango=true, nombre=r.nombre) }}{% endif %}
+        {% call tabla_responsiva('Marcas en ' ~ r.nombre) %}
             <table>
                 <thead><tr><th>Fecha</th><th>Marca</th><th>Viento</th><th>Dónde</th><th></th></tr></thead>
                 <tbody>
@@ -234,13 +235,13 @@
                 {% endfor %}
                 </tbody>
             </table>
-        </div>
+        {% endcall %}
     </div>
 </div>
 {% endfor %}
 {% else %}
 <div class="card"><div class="card-body">
-    <div class="vacio">{{ icono('marcas') }}<p>Todavía no tiene marcas cargadas.</p></div>
+    {{ estado_vacio('Todavía no tiene marcas cargadas.', 'marcas', compacto=true) }}
 </div></div>
 {% endif %}
 
@@ -269,7 +270,7 @@
         {% endif %}
     </div>
     {% if pagos %}
-    <div class="tabla-scroll">
+    {% call tabla_responsiva('Historial de pagos') %}
         <table>
             <thead><tr><th>Mes</th><th>Pagado el</th><th class="num">Monto</th><th>Forma</th><th></th></tr></thead>
             <tbody>
@@ -291,7 +292,7 @@
             {% endfor %}
             </tbody>
         </table>
-    </div>
+    {% endcall %}
     {% endif %}
 </div>
 
@@ -308,15 +309,15 @@
             {% endfor %}
         </div>
         {% else %}
-        <div class="vacio">{{ icono('asistencia') }}<p>Todavía no hay asistencias registradas.</p></div>
+        {{ estado_vacio('Todavía no hay asistencias registradas.', 'asistencia', compacto=true) }}
         {% endif %}
     </div>
 </div>
 
 <div class="seccion-titulo"><h2>Ficha</h2></div>
 <div class="card">
-    <div class="tabla-scroll">
-        <table>
+    {% call tabla_responsiva('Ficha técnica del atleta') %}
+        <table class="tabla-clave-valor">
             <tr><th>Usuario</th><td>{{ atleta.username }}</td></tr>
             <tr><th>Documento</th><td>{{ atleta.documento or '—' }}</td></tr>
             <tr><th>Teléfono</th><td>
@@ -331,7 +332,7 @@
             <tr><th>Emergencia</th><td>{{ atleta.contacto_emergencia or '—' }}</td></tr>
             <tr><th>Observaciones médicas</th><td>{{ atleta.observaciones_medicas or '—' }}</td></tr>
         </table>
-    </div>
+    {% endcall %}
     <div class="card-body">
         <div class="acciones">
             <form method="post" action="/atletas/{{ atleta.id }}/password"

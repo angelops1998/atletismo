@@ -1,21 +1,21 @@
 {% from "_iconos.html" import icono %}
-{# Navegación del celular. Cinco destinos como máximo: con más, los objetivos
-   táctiles quedan por debajo de lo que se puede tocar sin mirar. #}
-<nav class="tabbar">
+{# Navegación del celular. Cinco destinos como máximo para respetar los objetivos
+   táctiles cómodos y consistentes con el menú lateral. #}
+<nav class="tabbar" aria-label="Navegación móvil">
     {% set ruta = request.url.path %}
     {% if user.role == 'profesor' %}
-        <a href="/panel" class="{{ 'activo' if ruta == '/panel' }}">{{ icono('panel') }} Panel</a>
-        <a href="/atletas" class="{{ 'activo' if ruta.startswith('/atletas') }}">{{ icono('atletas') }} Atletas</a>
-        <a href="/asistencia" class="{{ 'activo' if ruta.startswith('/asistencia') }}">{{ icono('asistencia') }} Lista</a>
-        <a href="/pagos" class="{{ 'activo' if ruta.startswith('/pagos') }}">{{ icono('pagos') }} Pagos</a>
-        <a href="/estadisticas" class="{{ 'activo' if ruta.startswith('/estadisticas') }}">{{ icono('estadisticas') }} Datos</a>
+        <a href="/panel" class="{{ 'activo' if ruta == '/panel' }}"{% if ruta == '/panel' %} aria-current="page"{% endif %}>{{ icono('panel') }}<span>Panel</span></a>
+        <a href="/atletas" class="{{ 'activo' if ruta.startswith('/atletas') }}"{% if ruta.startswith('/atletas') %} aria-current="page"{% endif %}>{{ icono('atletas') }}<span>Atletas</span></a>
+        <a href="/asistencia" class="{{ 'activo' if ruta.startswith('/asistencia') }}"{% if ruta.startswith('/asistencia') %} aria-current="page"{% endif %}>{{ icono('asistencia') }}<span>Asistencia</span></a>
+        <a href="/marcas" class="{{ 'activo' if ruta.startswith('/marcas') }}"{% if ruta.startswith('/marcas') %} aria-current="page"{% endif %}>{{ icono('marcas') }}<span>Marcas</span></a>
+        {% include "_menu_movil.html" %}
     {% else %}
-        <a href="/inicio" class="{{ 'activo' if ruta == '/inicio' }}">{{ icono('panel') }} Inicio</a>
-        <a href="/parte" class="{{ 'activo' if ruta.startswith('/parte') }}">
-            {{ icono('parte') }} Mi parte
-            {% if parte_pendiente %}<span class="globo">1</span>{% endif %}
+        <a href="/inicio" class="{{ 'activo' if ruta == '/inicio' }}"{% if ruta == '/inicio' %} aria-current="page"{% endif %}>{{ icono('panel') }}<span>Inicio</span></a>
+        <a href="/parte" class="{{ 'activo' if ruta.startswith('/parte') }}"{% if ruta.startswith('/parte') %} aria-current="page"{% endif %}>
+            {{ icono('parte') }}<span>Mi parte</span>
+            {% if parte_pendiente %}<span class="globo" aria-label="Parte de hoy pendiente">1</span>{% endif %}
         </a>
-        <a href="/mis-datos" class="{{ 'activo' if ruta.startswith('/mis-datos') }}">{{ icono('estadisticas') }} Evolución</a>
-        <a href="/cuenta" class="{{ 'activo' if ruta.startswith('/cuenta') }}">{{ icono('cuenta') }} Cuenta</a>
+        <a href="/mis-datos" class="{{ 'activo' if ruta.startswith('/mis-datos') }}"{% if ruta.startswith('/mis-datos') %} aria-current="page"{% endif %}>{{ icono('estadisticas') }}<span>Evolución</span></a>
+        <a href="/cuenta" class="{{ 'activo' if ruta.startswith('/cuenta') }}"{% if ruta.startswith('/cuenta') %} aria-current="page"{% endif %}>{{ icono('cuenta') }}<span>Cuenta</span></a>
     {% endif %}
 </nav>

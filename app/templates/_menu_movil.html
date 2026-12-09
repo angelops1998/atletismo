@@ -1,12 +1,19 @@
 {% from "_iconos.html" import icono %}
-{# Acceso a la landing y a cerrar sesión en el celular: esos enlaces viven en el
-   menú lateral (_nav.html), que solo se ve de 1024px para arriba. Este botón
-   flotante es la única forma de llegar a ellos en la barra inferior. #}
-<details class="menu-movil">
-    <summary aria-label="Más opciones">{{ icono('menu') }}</summary>
-    <div class="menu-movil-panel">
-        <a href="/club" target="_blank">{{ icono('lugar') }} Ver la página del club</a>
-        <a href="/cuenta">{{ icono('cuenta') }} Mi cuenta</a>
+{# Menú "Más" integrado en la barra inferior del profesor.
+   Al vivir dentro de la tabbar, cuando está cerrado no flota sobre botones ni
+   acciones importantes de las pantallas móviles. #}
+{% set ruta = request.url.path %}
+{% set mas_activo = ruta.startswith('/estadisticas') or ruta.startswith('/pagos') or ruta.startswith('/cuenta') %}
+<details class="tabbar-mas" id="menu-mas">
+    <summary class="tabbar-mas-btn{{ ' activo' if mas_activo }}" aria-expanded="false" aria-controls="menu-mas-panel">
+        {{ icono('puntos') }}<span>Más</span>
+    </summary>
+    <div class="menu-movil-panel" id="menu-mas-panel" role="region" aria-label="Más opciones">
+        <a href="/estadisticas" class="{{ 'activo' if ruta.startswith('/estadisticas') }}"{% if ruta.startswith('/estadisticas') %} aria-current="page"{% endif %}>{{ icono('estadisticas') }} Estadísticas</a>
+        <a href="/pagos" class="{{ 'activo' if ruta.startswith('/pagos') }}"{% if ruta.startswith('/pagos') %} aria-current="page"{% endif %}>{{ icono('pagos') }} Pagos</a>
+        <a href="/cuenta" class="{{ 'activo' if ruta.startswith('/cuenta') }}"{% if ruta.startswith('/cuenta') %} aria-current="page"{% endif %}>{{ icono('cuenta') }} Cuenta</a>
+        <hr class="menu-movil-sep">
+        <a href="/club" target="_blank" rel="noopener">{{ icono('lugar') }} Ver la página del club</a>
         <form method="post" action="/auth/logout" class="menu-movil-logout">
             {{ csrf_input(request) }}
             <button type="submit">{{ icono('salir') }} Cerrar sesión</button>

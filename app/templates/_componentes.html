@@ -1,0 +1,66 @@
+{% from "_iconos.html" import icono %}
+{# Componentes UI compartidos del sistema DELTA.
+   Se diseñan como macros HTML/CSS puras para mantener el stack ligero,
+   accesible por teclado y consistente entre vistas de atleta y profesor. #}
+
+{# Tarjeta contenedora con cabecera opcional y cuerpo vía caller(). #}
+{% macro tarjeta(titulo='', subtitulo='', chip='', tono_chip='', id='', clase='', sin_cuerpo=false) %}
+<section class="card {{ clase }}"{% if id %} id="{{ id }}"{% endif %}>
+    {% if titulo or subtitulo or chip %}
+    <div class="card-head">
+        <div>
+            {% if titulo %}<h3>{{ titulo }}</h3>{% endif %}
+            {% if subtitulo %}<div class="apunte">{{ subtitulo }}</div>{% endif %}
+        </div>
+        {% if chip %}<span class="chip {{ 'chip-' ~ tono_chip if tono_chip else '' }}">{{ chip }}</span>{% endif %}
+    </div>
+    {% endif %}
+    {% if sin_cuerpo %}
+        {{ caller() }}
+    {% else %}
+    <div class="card-body">
+        {{ caller() }}
+    </div>
+    {% endif %}
+</section>
+{% endmacro %}
+
+{# Tarjeta de indicador clave (KPI). Preserva .valor/.etiqueta/.detalle. #}
+{% macro kpi(valor, etiqueta, detalle='', tono='') %}
+<div class="kpi {{ 'kpi-' ~ tono if tono else '' }}">
+    <div class="valor">{{ valor }}</div>
+    <div class="etiqueta">{{ etiqueta }}</div>
+    {% if detalle %}<div class="detalle">{{ detalle }}</div>{% endif %}
+</div>
+{% endmacro %}
+
+{# Chip o insignia de estado semántico. #}
+{% macro indicador(texto, tono='') %}
+<span class="chip {{ 'chip-' ~ tono if tono else '' }}">{{ texto }}</span>
+{% endmacro %}
+
+{# Contenedor accesible para tablas responsivas con desplazamiento horizontal por teclado. #}
+{% macro tabla_responsiva(etiqueta_aria='Tabla de datos', clase='') %}
+<div class="tabla-scroll tabla-responsiva {{ clase }}" role="region" aria-label="{{ etiqueta_aria }}" tabindex="0">
+    {{ caller() }}
+</div>
+{% endmacro %}
+
+{# Barra de filtros reutilizable (formularios GET o acciones rápidas). #}
+{% macro barra_filtros(action='', metodo='get', etiqueta_aria='Filtros', clase='') %}
+<form method="{{ metodo }}"{% if action %} action="{{ action }}"{% endif %} class="filtros-barra {{ clase }}" aria-label="{{ etiqueta_aria }}">
+    {{ caller() }}
+</form>
+{% endmacro %}
+
+{# Estado vacío unificado con icono, mensaje y acción opcional. #}
+{% macro estado_vacio(mensaje, icono_nombre='vacio', detalle='', accion_texto='', accion_href='', compacto=false) %}
+<div class="vacio {{ 'vacio-compacto' if compacto else '' }}">
+    {{ icono(icono_nombre) }}
+    <p>{{ mensaje }}</p>
+    {% if detalle %}<p class="apunte">{{ detalle }}</p>{% endif %}
+    {% if accion_texto and accion_href %}
+    <a href="{{ accion_href }}" class="btn btn-sm btn-primario vacio-accion">{{ accion_texto }}</a>
+    {% endif %}
+</div>
+{% endmacro %}

@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_iconos.html" import icono %}
 {% from "_graficos.html" import barras %}
+{% from "_componentes.html" import tabla_responsiva, estado_vacio %}
 {% block title %}Pagos — {{ club.club_nombre }}{% endblock %}
 
 {% block barra %}
@@ -127,13 +128,13 @@
 
 <div class="seccion-titulo"><h2>Ingresos por mes</h2></div>
 <div class="card"><div class="card-body">
-    {{ barras(grafico_ingresos, historial[0].mes|mes, historial[-1].mes|mes) }}
+    {{ barras(grafico_ingresos, historial[0].mes|mes, historial[-1].mes|mes, nombre='Ingresos por mes', unidad='Bs') }}
 </div></div>
 
 <div class="seccion-titulo"><h2>Últimos pagos registrados</h2></div>
 <div class="card">
     {% if ultimos %}
-    <div class="tabla-scroll">
+    {% call tabla_responsiva('Últimos pagos registrados', 'tabla-sticky-primera') %}
         <table>
             <thead><tr><th>Atleta</th><th>Mes</th><th>Pagado el</th><th class="num">Monto</th><th></th></tr></thead>
             <tbody>
@@ -156,10 +157,9 @@
             {% endfor %}
             </tbody>
         </table>
-    </div>
+    {% endcall %}
     {% else %}
-    <div class="card-body"><div class="vacio">{{ icono('pagos') }}
-        <p>Todavía no se registró ningún pago.</p></div></div>
+    <div class="card-body">{{ estado_vacio('Todavía no se registró ningún pago.', 'pagos', compacto=true) }}</div>
     {% endif %}
 </div>
 {% endblock %}

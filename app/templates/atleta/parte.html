@@ -112,7 +112,7 @@
         <div class="card-head"><h3>C · Entrenamiento</h3></div>
         <div class="card-body">
             <div class="campo">
-                <div class="lbl">Â¿Entrenaste hoy?</div>
+                <div class="lbl">¿Entrenaste hoy?</div>
                 {% if form is not none and 'entreno_hoy' in form %}
                     {% set entreno = 'si' if form.get('entreno_hoy') == 'si' else 'no' %}
                 {% elif parte %}
@@ -159,7 +159,7 @@
         <div class="card-head"><h3>D · Molestias</h3></div>
         <div class="card-body">
             <div class="campo">
-                <div class="lbl">Â¿TenÃ©s alguna molestia o dolor?</div>
+                <div class="lbl">¿Tenés alguna molestia o dolor?</div>
                 {% if form is not none and 'hay_molestia' in form %}
                     {% set molestia = 'si' if form.get('hay_molestia') == 'si' else 'no' %}
                 {% elif parte %}
@@ -205,7 +205,7 @@
         <div class="card-head"><h3>E · Síntomas de enfermedad</h3></div>
         <div class="card-body">
             <div class="campo">
-                <div class="lbl">Â¿Te sentiste enfermo hoy?</div>
+                <div class="lbl">¿Te sentiste enfermo hoy?</div>
                 {% if form is not none and 'sintomas_enfermedad' in form %}
                     {% set sintomas = 'si' if form.get('sintomas_enfermedad') == 'si' else 'no' %}
                 {% elif parte %}

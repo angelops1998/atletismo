@@ -89,4 +89,32 @@
         .forEach(function (r) { r.checked = true; });
     });
   }
+
+  // 6) Menú "Más" integrado en la barra móvil: sincroniza aria-expanded y cierra
+  //    con Escape o clic externo sin impedir el funcionamiento nativo sin JS.
+  var menuMas = document.getElementById("menu-mas");
+  if (menuMas) {
+    var resumenMas = menuMas.querySelector("summary");
+    function actualizarEstadoMas() {
+      if (resumenMas) {
+        resumenMas.setAttribute("aria-expanded", menuMas.open ? "true" : "false");
+      }
+    }
+    menuMas.addEventListener("toggle", actualizarEstadoMas);
+    document.addEventListener("click", function (e) {
+      if (menuMas.open && !menuMas.contains(e.target)) {
+        menuMas.open = false;
+      }
+    });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && menuMas.open) {
+        menuMas.open = false;
+        if (resumenMas) resumenMas.focus();
+      }
+    });
+    menuMas.querySelectorAll("a").forEach(function (enlace) {
+      enlace.addEventListener("click", function () { menuMas.open = false; });
+    });
+    actualizarEstadoMas();
+  }
 })();

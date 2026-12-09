@@ -1,6 +1,6 @@
 {% from "_iconos.html" import icono %}
 {# Menú lateral: solo se ve de 1024px para arriba. En el celular la navegación es
-   la barra inferior (_tabbar.html), que es donde llega el pulgar. #}
+   la barra inferior (_tabbar.html), con etiquetas consistentes entre ambos modos. #}
 <aside class="rail">
     <a href="{{ '/panel' if user.role == 'profesor' else '/inicio' }}" class="marca">
         <span class="escudo"><img src="{{ static('img/delta-logo-blanco.png') }}" alt=""></span>
@@ -10,30 +10,33 @@
         </span>
     </a>
 
-    <nav>
+    <nav aria-label="Navegación principal">
         {% set ruta = request.url.path %}
         {% if user.role == 'profesor' %}
-            <a href="/panel" class="{{ 'activo' if ruta == '/panel' }}">{{ icono('panel') }} Panel</a>
-            <a href="/atletas" class="{{ 'activo' if ruta.startswith('/atletas') }}">{{ icono('atletas') }} Atletas</a>
-            <a href="/asistencia" class="{{ 'activo' if ruta.startswith('/asistencia') }}">{{ icono('asistencia') }} Asistencia</a>
-            <a href="/marcas" class="{{ 'activo' if ruta.startswith('/marcas') }}">{{ icono('marcas') }} Marcas</a>
-            <a href="/pagos" class="{{ 'activo' if ruta.startswith('/pagos') }}">{{ icono('pagos') }} Pagos</a>
-            <a href="/estadisticas" class="{{ 'activo' if ruta.startswith('/estadisticas') }}">{{ icono('estadisticas') }} Estadísticas</a>
+            <a href="/panel" class="{{ 'activo' if ruta == '/panel' }}"{% if ruta == '/panel' %} aria-current="page"{% endif %}>{{ icono('panel') }} Panel</a>
+            <a href="/atletas" class="{{ 'activo' if ruta.startswith('/atletas') }}"{% if ruta.startswith('/atletas') %} aria-current="page"{% endif %}>{{ icono('atletas') }} Atletas</a>
+            <a href="/asistencia" class="{{ 'activo' if ruta.startswith('/asistencia') }}"{% if ruta.startswith('/asistencia') %} aria-current="page"{% endif %}>{{ icono('asistencia') }} Asistencia</a>
+            <a href="/marcas" class="{{ 'activo' if ruta.startswith('/marcas') }}"{% if ruta.startswith('/marcas') %} aria-current="page"{% endif %}>{{ icono('marcas') }} Marcas</a>
+            <a href="/pagos" class="{{ 'activo' if ruta.startswith('/pagos') }}"{% if ruta.startswith('/pagos') %} aria-current="page"{% endif %}>{{ icono('pagos') }} Pagos</a>
+            <a href="/estadisticas" class="{{ 'activo' if ruta.startswith('/estadisticas') }}"{% if ruta.startswith('/estadisticas') %} aria-current="page"{% endif %}>{{ icono('estadisticas') }} Estadísticas</a>
         {% else %}
-            <a href="/inicio" class="{{ 'activo' if ruta == '/inicio' }}">{{ icono('panel') }} Inicio</a>
-            <a href="/parte" class="{{ 'activo' if ruta.startswith('/parte') }}">
+            <a href="/inicio" class="{{ 'activo' if ruta == '/inicio' }}"{% if ruta == '/inicio' %} aria-current="page"{% endif %}>{{ icono('panel') }} Inicio</a>
+            <a href="/parte" class="{{ 'activo' if ruta.startswith('/parte') }}"{% if ruta.startswith('/parte') %} aria-current="page"{% endif %}>
                 {{ icono('parte') }} Mi parte
-                {% if parte_pendiente %}<span class="globo">1</span>{% endif %}
+                {% if parte_pendiente %}<span class="globo" aria-label="Parte de hoy pendiente">1</span>{% endif %}
             </a>
-            <a href="/mis-datos" class="{{ 'activo' if ruta.startswith('/mis-datos') }}">{{ icono('estadisticas') }} Mi evolución</a>
+            <a href="/mis-datos" class="{{ 'activo' if ruta.startswith('/mis-datos') }}"{% if ruta.startswith('/mis-datos') %} aria-current="page"{% endif %}>{{ icono('estadisticas') }} Evolución</a>
+            <a href="/cuenta" class="{{ 'activo' if ruta.startswith('/cuenta') }}"{% if ruta.startswith('/cuenta') %} aria-current="page"{% endif %}>{{ icono('cuenta') }} Cuenta</a>
         {% endif %}
-        <a href="/club" target="_blank">{{ icono('lugar') }} Ver la página del club</a>
+        <a href="/club" target="_blank" rel="noopener">{{ icono('lugar') }} Ver la página del club</a>
     </nav>
 
     <div class="rail-usuario">
         <div class="nom">{{ user.nombre }}</div>
         <div class="rol">{{ user.role }}</div>
-        <a href="/cuenta">Mi cuenta</a>
+        {% if user.role == 'profesor' %}
+        <a href="/cuenta" class="{{ 'activo' if ruta.startswith('/cuenta') }}"{% if ruta.startswith('/cuenta') %} aria-current="page"{% endif %}>Cuenta</a>
+        {% endif %}
         <form method="post" action="/auth/logout" class="rail-logout">
             {{ csrf_input(request) }}
             <button type="submit">Cerrar sesión</button>

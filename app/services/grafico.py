@@ -48,8 +48,14 @@ def linea(valores: Sequence[Optional[float]], *, ancho: int = ANCHO, alto: int =
     if len(posiciones) != n:
         raise ValueError("Cada valor debe tener una posición.")
     if n == 0:
-        return {"segmentos": [], "puntos": [], "min": 0, "max": 1,
-                "ancho": ancho, "alto": alto}
+        return {
+            "segmentos": [], "puntos": [], "min": 0, "max": 1, "medio": 0.5,
+            "ancho": ancho, "alto": alto, "solo_puntos": True,
+            "tiene_datos": False, "tiene_fechas": fechas is not None,
+            "fecha_min": None, "fecha_max": None,
+            "y_max_px": MARGEN_Y, "y_medio": round(alto / 2, 2),
+            "y_min_px": alto - MARGEN_Y,
+        }
 
     auto_min, auto_max = _escala(valores)
     y_min = auto_min if minimo is None else float(minimo)
@@ -77,7 +83,13 @@ def linea(valores: Sequence[Optional[float]], *, ancho: int = ANCHO, alto: int =
             actual = []
             puntos.append(None)
             continue
-        p = {"x": round(x_de(i), 2), "y": round(y_de(v), 2), "valor": v, "i": i}
+        p = {
+            "x": round(x_de(i), 2),
+            "y": round(y_de(v), 2),
+            "valor": v,
+            "es_cero": float(v) == 0.0,
+            "i": i,
+        }
         if fechas is not None:
             p["fecha"] = fechas[i]
         puntos.append(p)
@@ -90,8 +102,16 @@ def linea(valores: Sequence[Optional[float]], *, ancho: int = ANCHO, alto: int =
         "puntos": puntos,
         "min": round(y_min, 2),
         "max": round(y_max, 2),
+        "medio": round((y_min + y_max) / 2, 2),
         "ancho": ancho,
         "alto": alto,
+        "y_max_px": MARGEN_Y,
+        "y_medio": round(MARGEN_Y + util_y / 2, 2),
+        "y_min_px": round(MARGEN_Y + util_y, 2),
+        "tiene_datos": any(p is not None for p in puntos),
+        "tiene_fechas": fechas is not None,
+        "fecha_min": fechas[0] if fechas else None,
+        "fecha_max": fechas[-1] if fechas else None,
         # Una sola lectura no dibuja línea: el template pinta igual el punto para
         # que el atleta que recién arranca vea que su dato quedó registrado.
         "solo_puntos": not segmentos,
@@ -99,11 +119,19 @@ def linea(valores: Sequence[Optional[float]], *, ancho: int = ANCHO, alto: int =
 
 
 def barras(valores: Sequence[Optional[float]], *, maximo: float | None = None,
-           ancho: int = ANCHO, alto: int = ALTO) -> dict:
+           ancho: int = ANCHO, alto: int = ALTO,
+           etiquetas: Sequence[str] | None = None) -> dict:
     """Barras verticales desde el piso del gráfico (carga semanal, ingresos)."""
     n = len(valores)
+    if etiquetas is not None and len(etiquetas) != n:
+        raise ValueError("Cada barra debe tener su etiqueta.")
     if n == 0:
-        return {"barras": [], "max": 1, "ancho": ancho, "alto": alto}
+        return {
+            "barras": [], "min": 0, "max": 1, "medio": 0.5,
+            "ancho": ancho, "alto": alto, "piso": MARGEN_Y + (alto - MARGEN_Y * 2),
+            "y_tope": MARGEN_Y, "y_medio": round(alto / 2, 2),
+            "tiene_datos": False,
+        }
 
     limpios = [float(v) for v in valores if v is not None]
     tope = float(maximo) if maximo is not None else (max(limpios) * 1.15 if limpios else 1)
@@ -117,19 +145,33 @@ def barras(valores: Sequence[Optional[float]], *, maximo: float | None = None,
 
     salida = []
     for i, v in enumerate(valores):
-        valor = 0 if v is None else float(v)
-        altura = util_y * min(valor / tope, 1)
-        salida.append({
+        valor = 0.0 if v is None else float(v)
+        altura = util_y * min(max(valor, 0.0) / tope, 1)
+        barra = {
             "x": round(MARGEN_X + paso * i + (paso - grosor) / 2, 2),
             "y": round(MARGEN_Y + util_y - altura, 2),
             "w": round(grosor, 2),
             "h": round(max(altura, 0), 2),
             "valor": v,
             "vacia": v is None,
+            "es_cero": v is not None and valor == 0.0,
             "i": i,
-        })
-    return {"barras": salida, "max": round(tope, 2), "ancho": ancho, "alto": alto,
-            "piso": MARGEN_Y + util_y}
+        }
+        if etiquetas is not None:
+            barra["etiqueta"] = etiquetas[i]
+        salida.append(barra)
+    return {
+        "barras": salida,
+        "min": 0,
+        "max": round(tope, 2),
+        "medio": round(tope / 2, 2),
+        "ancho": ancho,
+        "alto": alto,
+        "piso": MARGEN_Y + util_y,
+        "y_tope": MARGEN_Y,
+        "y_medio": round(MARGEN_Y + util_y / 2, 2),
+        "tiene_datos": bool(limpios),
+    }
 
 
 def dispersion(pares: Sequence[tuple[float, float]], *, ancho: int = ANCHO,

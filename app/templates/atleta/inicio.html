@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_iconos.html" import icono %}
+{% from "_componentes.html" import tarjeta, indicador, estado_vacio %}
 {% from "atleta/_registro_diario.html" import bienestar_diario, entrenamiento, molestias, carga_ua %}
 {% block title %}Inicio — {{ club.club_nombre }}{% endblock %}
 
@@ -10,70 +11,69 @@
         <div class="sub"><time datetime="{{ fecha.isoformat() }}">{{ fecha|fecha }}</time></div>
     </div>
     <div class="barra-acciones">
-        <span class="avatar">{{ (user.full_name or user.username)[0] }}</span>
+        <span class="avatar" aria-hidden="true">{{ (user.full_name or user.username)[0] }}</span>
     </div>
 </header>
 {% endblock %}
 
 {% block contenido %}
 {% if password_cambiada %}
-<div class="aviso aviso-ok">Tu contraseña quedó cambiada.</div>
+<div class="aviso aviso-ok aviso-separado" role="status">Tu contraseña quedó cambiada.</div>
 {% endif %}
 
-<div class="card">
+<section class="card {{ 'card-destacada' if not parte else '' }}" aria-labelledby="titulo-parte-hoy">
     <div class="card-body">
-        <h2>{{ 'Parte de hoy cargado' if parte else 'Falta tu parte de hoy' }}</h2>
+        <div class="fila-entre">
+            <h2 id="titulo-parte-hoy">{{ 'Parte de hoy cargado' if parte else 'Falta tu parte de hoy' }}</h2>
+            {{ indicador('Al día' if parte else 'Pendiente', 'ok' if parte else 'atencion') }}
+        </div>
         <a href="/parte" class="btn {{ 'btn-bloque' if parte else 'btn-primario btn-bloque btn-grande' }}">
             {{ icono('parte') }} {{ 'Editar el parte de hoy' if parte else 'Cargar el parte de hoy' }}
         </a>
     </div>
-</div>
+</section>
 
 <div class="seccion-titulo">
     <h2>Últimos 7 días</h2>
     <a href="/mis-datos">Ver mi evolución</a>
 </div>
 {% if ultimo %}
-<div class="card">
-    <div class="card-head">
-        {% set registro = ultimo.parte %}
-        <h3>Último parte · <time datetime="{{ registro.fecha.isoformat() }}">{{ registro.fecha|fecha }}</time></h3>
-        <span class="chip">{{ reciente.historial|length }} partes</span>
-    </div>
-    <div class="card-body">
-        <dl>
-            <dt>Bienestar</dt><dd>{{ bienestar_diario(ultimo) }}</dd>
-            <dt>Sueño</dt><dd>{{ '%.1f h'|format(registro.horas_sueno) }}</dd>
-            <dt>Entrenamiento</dt><dd>{{ entrenamiento(registro) }}</dd>
-            <dt>Molestias</dt><dd>{{ molestias(registro) }}</dd>
-            <dt>Carga diaria</dt><dd>{{ carga_ua(ultimo) }}</dd>
-        </dl>
-    </div>
-</div>
+{% set registro = ultimo.parte %}
+{% call tarjeta('Último parte · ' ~ (registro.fecha|fecha), chip=(reciente.historial|length ~ ' partes')) %}
+<dl class="datos-lista">
+    <div class="dato-par"><dt>Bienestar</dt><dd>{{ bienestar_diario(ultimo) }}</dd></div>
+    <div class="dato-par"><dt>Sueño</dt><dd class="mono-num">{{ '%.1f h'|format(registro.horas_sueno) }}</dd></div>
+    <div class="dato-par"><dt>Entrenamiento</dt><dd>{{ entrenamiento(registro) }}</dd></div>
+    <div class="dato-par"><dt>Molestias</dt><dd>{{ molestias(registro) }}</dd></div>
+    <div class="dato-par"><dt>Carga diaria</dt><dd class="mono-num">{{ carga_ua(ultimo) }}</dd></div>
+</dl>
+{% endcall %}
 {% else %}
-<div class="card"><div class="vacio">{{ icono('vacio') }}<p>No hay partes diarios en los últimos 7 días.</p></div></div>
+<div class="card">
+    {{ estado_vacio('No hay partes diarios en los últimos 7 días.', 'vacio', accion_texto='Cargar el parte de hoy' if not parte else '', accion_href='/parte' if not parte else '') }}
+</div>
 {% endif %}
 
 <div class="seccion-titulo"><h2>Mi cuota</h2></div>
 <div class="card">
     <div class="card-body">
         {% if estado_cuenta.estado == 'al_dia' %}
-        <div style="display:flex; align-items:center; justify-content:space-between; gap:10px">
+        <div class="fila-entre">
             <div>
-                <div style="font-weight:700">Estás al día</div>
+                <div class="nombre-celda">Estás al día</div>
                 <div class="apunte">Cuota mensual: {{ user.cuota_mensual|monto }}</div>
             </div>
-            <span class="chip chip-ok">Al día</span>
+            {{ indicador('Al día', 'ok') }}
         </div>
         {% elif estado_cuenta.estado == 'debe' %}
-        <div style="display:flex; align-items:center; justify-content:space-between; gap:10px">
+        <div class="fila-entre">
             <div>
-                <div style="font-weight:700">{{ estado_cuenta.texto }}</div>
+                <div class="nombre-celda">{{ estado_cuenta.texto }}</div>
                 <div class="apunte">
                     {% for m in estado_cuenta.meses %}{{ m|mes }}{% if not loop.last %} · {% endif %}{% endfor %}
                 </div>
             </div>
-            <span class="chip chip-mal">{{ estado_cuenta.deuda|monto }}</span>
+            {{ indicador(estado_cuenta.deuda|monto, 'mal') }}
         </div>
         {% else %}
         <p class="apunte">El profesor todavía no te asignó una cuota.</p>
@@ -102,11 +102,7 @@
     </div>
     {% else %}
     <div class="card-body">
-        <div class="vacio">
-            {{ icono('marcas') }}
-            <p>Todavía no tenés marcas cargadas. Las carga el profesor después de
-                cada test o competencia.</p>
-        </div>
+        {{ estado_vacio('Todavía no tenés marcas cargadas. Las carga el profesor después de cada test o competencia.', 'marcas', compacto=true) }}
     </div>
     {% endif %}
 </div>

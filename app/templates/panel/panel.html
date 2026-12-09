@@ -1,6 +1,7 @@
 {% from "panel/_bienestar_diario.html" import bienestar_diario %}
 {% extends "base.html" %}
 {% from "_iconos.html" import icono %}
+{% from "_componentes.html" import estado_vacio %}
 {% block title %}Panel — {{ club.club_nombre }}{% endblock %}
 
 {% block barra %}
@@ -16,7 +17,7 @@
 {% endblock %}
 
 {% block contenido %}
-<form method="get" action="/panel" class="filtros-fecha">
+<form method="get" action="/panel" class="filtros-fecha filtros-barra" aria-label="Filtrar fecha del panel">
     <label for="fecha-panel">Fecha del parte</label>
     <input id="fecha-panel" type="date" name="fecha" value="{{ fecha.isoformat() }}" required>
     <button type="submit" class="btn btn-sm btn-primario">Consultar día</button>
@@ -97,7 +98,7 @@
     {% endfor %}
 </div>
 {% else %}
-<div class="card"><div class="card-body"><div class="vacio">{{ icono('check') }}<p>No hay reportes de molestias ni síntomas para esta fecha.</p></div></div></div>
+<div class="card"><div class="card-body">{{ estado_vacio('No hay reportes de molestias ni síntomas para esta fecha.', 'check', compacto=true) }}</div></div>
 {% endif %}
 
 <div class="seccion-titulo"><h2>Estado de entrenamiento</h2></div>
@@ -119,7 +120,7 @@
     {% endfor %}
 </div></div>
 {% else %}
-<div class="card"><div class="card-body"><div class="vacio"><p>No hay partes diarios enviados para {{ fecha|fecha_corta }}.</p></div></div></div>
+<div class="card"><div class="card-body">{{ estado_vacio('No hay partes diarios enviados para ' ~ (fecha|fecha_corta) ~ '.', 'parte', compacto=true) }}</div></div>
 {% endif %}
 
 {% if sin_cargar %}

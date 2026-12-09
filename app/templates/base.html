@@ -11,19 +11,19 @@
     {% block extra_head %}{% endblock %}
 </head>
 <body>
+<a href="#contenido-principal" class="skip-link">Ir al contenido principal</a>
 {% block cuerpo %}
 <div class="app">
     {% if user %}{% include "_nav.html" %}{% endif %}
 
     <div class="principal">
         {% block barra %}{% endblock %}
-        <main class="pantalla {% block clase_pantalla %}{% endblock %}">
+        <main id="contenido-principal" tabindex="-1" class="pantalla {% block clase_pantalla %}{% endblock %}">
             {% block contenido %}{% endblock %}
         </main>
     </div>
 
     {% if user %}{% include "_tabbar.html" %}{% endif %}
-    {% if user %}{% include "_menu_movil.html" %}{% endif %}
 </div>
 {% endblock %}
 <script src="{{ static('js/main.js') }}"></script>

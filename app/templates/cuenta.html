@@ -1,10 +1,12 @@
 {% extends "base.html" %}
-{% block title %}Mi cuenta — {{ club.club_nombre }}{% endblock %}
+{% from "_iconos.html" import icono %}
+{% from "_componentes.html" import tarjeta, tabla_responsiva %}
+{% block title %}Cuenta — {{ club.club_nombre }}{% endblock %}
 
 {% block barra %}
 <header class="barra">
     <div class="barra-izq">
-        <h1>Mi cuenta</h1>
+        <h1>Cuenta</h1>
         <div class="sub">{{ user.nombre }}</div>
     </div>
     <div class="barra-acciones">
@@ -18,60 +20,61 @@
 
 {% block contenido %}
 {% if obligatorio %}
-<div class="aviso aviso-atencion" style="margin-bottom:14px">
+<div class="aviso aviso-atencion aviso-separado" role="alert">
     <strong>Cambiá tu contraseña para seguir.</strong><br>
     Estás usando la contraseña provisoria que te dio el profesor. Elegí una nueva,
     que solo sepas vos.
 </div>
 {% endif %}
 
-{% if user.role == 'atleta' and not obligatorio %}
-<div class="card"><div class="card-body">
-    <h2>{{ 'Falta tu parte de hoy' if parte_pendiente else 'Parte de hoy cargado' }}</h2>
-    <a class="btn btn-sm" href="/parte">{{ 'Cargar el parte de hoy' if parte_pendiente else 'Ver el parte de hoy' }}</a>
-</div></div>
-{% endif %}
-
 {% if errores %}
-<div class="aviso aviso-error" style="margin-bottom:14px">
+<div class="aviso aviso-error aviso-separado" role="alert">
     <ul>{% for e in errores %}<li>{{ e }}</li>{% endfor %}</ul>
 </div>
 {% endif %}
 
-<form method="post" action="/cuenta" class="card">
-    <div class="card-head"><h3>Cambiar la contraseña</h3></div>
-    <div class="card-body">
-        {{ csrf_input(request) }}
-        <div class="campo">
-            <label for="actual">Contraseña actual</label>
-            <input type="password" id="actual" name="actual" autocomplete="current-password" required>
-        </div>
-        <div class="campo">
-            <label for="nueva">Contraseña nueva</label>
-            <input type="password" id="nueva" name="nueva" autocomplete="new-password" required minlength="8">
-            <div class="ayuda">Al menos 8 caracteres.</div>
-        </div>
-        <div class="campo">
-            <label for="repetir">Repetir la contraseña nueva</label>
-            <input type="password" id="repetir" name="repetir" autocomplete="new-password" required minlength="8">
-        </div>
-        <button type="submit" class="btn btn-primario btn-bloque">Guardar</button>
+{% call tarjeta('Cambiar la contraseña') %}
+<form method="post" action="/cuenta" class="bloque-pila">
+    {{ csrf_input(request) }}
+    <div class="campo">
+        <label for="actual">Contraseña actual</label>
+        <input type="password" id="actual" name="actual" autocomplete="current-password" required>
     </div>
+    <div class="campo">
+        <label for="nueva">Contraseña nueva</label>
+        <input type="password" id="nueva" name="nueva" autocomplete="new-password" required minlength="8">
+        <div class="ayuda">Al menos 8 caracteres.</div>
+    </div>
+    <div class="campo">
+        <label for="repetir">Repetir la contraseña nueva</label>
+        <input type="password" id="repetir" name="repetir" autocomplete="new-password" required minlength="8">
+    </div>
+    <button type="submit" class="btn btn-primario btn-bloque">Guardar</button>
 </form>
+{% endcall %}
 
-<div class="card">
-    <div class="card-head"><h3>Mis datos</h3></div>
-    <div class="card-body">
-        <table>
-            <tr><th>Usuario</th><td>{{ user.username }}</td></tr>
-            <tr><th>Nombre</th><td>{{ user.full_name or '—' }}</td></tr>
-            <tr><th>Correo</th><td>{{ user.email or '—' }}</td></tr>
-            {% if user.role == 'atleta' %}
-            <tr><th>Categoría</th><td>{{ user.categoria or '—' }}</td></tr>
-            <tr><th>Prueba</th><td>{{ user.prueba_principal or '—' }}</td></tr>
-            {% endif %}
-        </table>
-        <p class="apunte">Si algo de esto está mal, avisale al profesor para que lo corrija.</p>
-    </div>
+{% call tarjeta('Mis datos') %}
+{% call tabla_responsiva('Datos de tu cuenta') %}
+<table class="tabla-clave-valor">
+    <tr><th scope="row">Usuario</th><td>{{ user.username }}</td></tr>
+    <tr><th scope="row">Nombre</th><td>{{ user.full_name or '—' }}</td></tr>
+    <tr><th scope="row">Correo</th><td>{{ user.email or '—' }}</td></tr>
+    {% if user.role == 'atleta' %}
+    <tr><th scope="row">Categoría</th><td>{{ user.categoria or '—' }}</td></tr>
+    <tr><th scope="row">Prueba</th><td>{{ user.prueba_principal or '—' }}</td></tr>
+    {% endif %}
+</table>
+{% endcall %}
+<p class="apunte">Si algo de esto está mal, avisale al profesor para que lo corrija.</p>
+{% endcall %}
+
+{% call tarjeta('Club y sesión') %}
+<div class="acciones">
+    <a href="/club" target="_blank" rel="noopener" class="btn">{{ icono('lugar') }} Ver la página del club</a>
+    <form method="post" action="/auth/logout" class="logout-form">
+        {{ csrf_input(request) }}
+        <button type="submit" class="btn btn-peligro">{{ icono('salir') }} Cerrar sesión</button>
+    </form>
 </div>
+{% endcall %}
 {% endblock %}

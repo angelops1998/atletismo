@@ -196,7 +196,7 @@
                     {{ escala_num('afecta_entrenamiento', dato('afecta_entrenamiento'), 0, 3) }}
                 </div>
                 <div class="campo">
-                    <div class="lbl">Zona "otra"</div>
+                    <label for="molestia_zona_otra">Zona "otra"</label>
                     <input type="text" id="molestia_zona_otra" name="molestia_zona_otra"
                            value="{{ dato('molestia_zona_otra') }}"
                            placeholder="Especificá la otra zona (máx. 120 caracteres)">
@@ -234,10 +234,10 @@
 
     <!-- Comentarios -->
     <div class="card">
-        <div class="card-head"><h3>Algo más que el profesor deba saber</h3></div>
+        <div class="card-head"><h3><label for="comentarios">Algo más que el profesor deba saber</label></h3></div>
         <div class="card-body">
             <div class="campo">
-                <textarea name="comentarios" maxlength="1000"
+                <textarea id="comentarios" name="comentarios" maxlength="1000"
                           placeholder="Estudios, viajes, si dormiste mal por algo puntual…">{{ dato('comentarios') }}</textarea>
             </div>
         </div>

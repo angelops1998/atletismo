@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_iconos.html" import icono %}
+{% from "_componentes.html" import tabla_responsiva, estado_vacio %}
 {% block title %}Marcas — {{ club.club_nombre }}{% endblock %}
 
 {% block barra %}
@@ -140,15 +141,14 @@
         {% endfor %}
     </div>
     {% elif prueba %}
-    <div class="card-body"><div class="vacio">{{ icono('marcas') }}
-        <p>Todavía no hay marcas cargadas en esta prueba.</p></div></div>
+    <div class="card-body">{{ estado_vacio('Todavía no hay marcas cargadas en esta prueba.', 'marcas', compacto=true) }}</div>
     {% endif %}
 </div>
 
 <div class="seccion-titulo"><h2>Últimas marcas cargadas</h2></div>
 <div class="card">
     {% if filas %}
-    <div class="tabla-scroll">
+    {% call tabla_responsiva('Últimas marcas cargadas', 'tabla-sticky-primera') %}
         <table>
             <thead><tr><th>Fecha</th><th>Atleta</th><th>Prueba</th><th class="num">Marca</th><th>Dónde</th><th></th></tr></thead>
             <tbody>
@@ -170,10 +170,9 @@
             {% endfor %}
             </tbody>
         </table>
-    </div>
+    {% endcall %}
     {% else %}
-    <div class="card-body"><div class="vacio">{{ icono('marcas') }}
-        <p>Todavía no hay marcas cargadas.</p></div></div>
+    <div class="card-body">{{ estado_vacio('Todavía no hay marcas cargadas.', 'marcas', compacto=true) }}</div>
     {% endif %}
 </div>
 {% endblock %}

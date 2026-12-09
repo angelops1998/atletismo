@@ -17,11 +17,13 @@
 {% endif %}
 
 <div class="acciones" style="margin-bottom:12px; align-items:center">
-    <a href="/asistencia?fecha={{ anterior }}" class="btn btn-sm">{{ icono('flecha-izq') }}</a>
-    <form method="get" action="/asistencia" style="flex:1">
-        <input type="date" name="fecha" value="{{ dia }}" data-autoenviar>
+    <a href="/asistencia?fecha={{ anterior }}" class="btn btn-sm" aria-label="Día anterior">{{ icono('flecha-izq') }}</a>
+    <form method="get" action="/asistencia" class="asistencia-fecha-form" style="flex:1; display:flex; gap:6px; align-items:center">
+        <label for="fecha-asistencia" class="sr-only">Fecha de la lista</label>
+        <input id="fecha-asistencia" type="date" name="fecha" value="{{ dia }}" data-autoenviar>
+        <button type="submit" class="btn btn-sm">Ir</button>
     </form>
-    <a href="/asistencia?fecha={{ siguiente }}" class="btn btn-sm">{{ icono('flecha-der') }}</a>
+    <a href="/asistencia?fecha={{ siguiente }}" class="btn btn-sm" aria-label="Día siguiente">{{ icono('flecha-der') }}</a>
     {% if not es_hoy %}<a href="/asistencia" class="btn btn-sm">Hoy</a>{% endif %}
 </div>
 

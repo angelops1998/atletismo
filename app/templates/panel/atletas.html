@@ -1,6 +1,7 @@
 {% from "panel/_bienestar_diario.html" import bienestar_diario %}
 {% extends "base.html" %}
 {% from "_iconos.html" import icono %}
+{% from "_componentes.html" import estado_vacio %}
 {% block title %}Atletas — {{ club.club_nombre }}{% endblock %}
 
 {% block barra %}
@@ -16,7 +17,7 @@
 {% endblock %}
 
 {% block contenido %}
-<form method="get" action="/atletas" class="filtros-fecha">
+<form method="get" action="/atletas" class="filtros-fecha filtros-barra" aria-label="Buscar atletas por nombre y fecha">
     <label for="buscar-atleta">Buscar atleta</label>
     <input id="buscar-atleta" type="search" name="q" value="{{ busqueda }}" placeholder="Nombre…">
     <label for="fecha-atletas">Estado del día</label>
@@ -71,12 +72,7 @@
 </div>
 {% else %}
 <div class="card"><div class="card-body">
-    <div class="vacio">
-        {{ icono('atletas') }}
-        <p>{% if busqueda %}Ningún atleta coincide con «{{ busqueda }}».
-           {% else %}Todavía no hay atletas cargados.{% endif %}</p>
-        <a href="/atletas/nuevo" class="btn btn-primario" style="margin-top:12px">Dar de alta al primero</a>
-    </div>
+    {{ estado_vacio('Ningún atleta coincide con «' ~ busqueda ~ '».' if busqueda else 'Todavía no hay atletas cargados.', 'atletas', accion_texto='Ver todos' if busqueda else 'Dar de alta al primero', accion_href='/atletas?fecha=' ~ fecha.isoformat() if busqueda else '/atletas/nuevo') }}
 </div></div>
 {% endif %}
 {% endblock %}

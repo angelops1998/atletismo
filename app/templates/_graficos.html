@@ -1,53 +1,136 @@
+{% from "_iconos.html" import icono %}
 {# Macros que dibujan los SVG. Los puntos vienen calculados de services/grafico.py:
    acá solo se interpolan, así el template no hace matemática. #}
 
-{% macro linea(g, etiqueta_min='', etiqueta_max='', rango=false, nombre='') %}
-<div class="grafico">
-    <svg viewBox="0 0 {{ g.ancho }} {{ g.alto }}" preserveAspectRatio="none" role="img"{% if nombre %} aria-label="{{ nombre }}"{% endif %}>
-        <line class="g-reja" x1="0" y1="{{ g.alto - 6 }}" x2="{{ g.ancho }}" y2="{{ g.alto - 6 }}"/>
-        {% for seg in g.segmentos %}
-        <polyline class="g-linea" points="{{ seg }}"/>
-        {% endfor %}
-        {% for p in g.puntos %}{% if p %}
-        <circle class="g-punto" cx="{{ p.x }}" cy="{{ p.y }}" r="{{ 3.5 if g.solo_puntos else 2.6 }}">{% if p.fecha is defined %}<title>{{ p.fecha|fecha }} · {{ p.valor }}</title>{% endif %}</circle>
-        {% endif %}{% endfor %}
-    </svg>
-    {% if etiqueta_min or etiqueta_max %}
-    <div class="grafico-pie">
-        <span>{{ etiqueta_min }}</span>
-        {% if rango %}<span>de {{ g.min|round(1) }} a {{ g.max|round(1) }}</span>{% endif %}
-        <span>{{ etiqueta_max }}</span>
+{% macro _fmt_eje(v) -%}
+{%- if v is none -%}—
+{%- elif v == (v|int) -%}{{ v|int }}
+{%- else -%}{{ '%.1f'|format(v) }}
+{%- endif -%}
+{%- endmacro %}
+
+{% macro linea(g, etiqueta_min='', etiqueta_max='', rango=false, nombre='', unidad='') %}
+{% set hay_datos = g.tiene_datos if g.tiene_datos is defined else (g.puntos|select|list|length > 0) %}
+{% if hay_datos %}
+{% set titulo_aria = (nombre or 'Gráfico de línea') ~ (' (' ~ unidad ~ ')' if unidad else '') ~ '. Escala de ' ~ _fmt_eje(g.min) ~ ' a ' ~ _fmt_eje(g.max) ~ ('. Período: ' ~ etiqueta_min ~ ' a ' ~ etiqueta_max if etiqueta_min and etiqueta_max else '') %}
+<figure class="grafico">
+    <div class="grafico-marco">
+        <div class="grafico-eje-y" aria-hidden="true">
+            <span>{{ _fmt_eje(g.max) }}</span>
+            {% if g.medio is defined %}<span>{{ _fmt_eje(g.medio) }}</span>{% endif %}
+            <span>{{ _fmt_eje(g.min) }}</span>
+        </div>
+        <div class="grafico-lienzo">
+            <svg viewBox="0 0 {{ g.ancho }} {{ g.alto }}" role="img" aria-label="{{ titulo_aria }}">
+                <title>{{ titulo_aria }}</title>
+                {% if g.y_max_px is defined %}
+                <line class="g-reja g-reja-suave" x1="0" y1="{{ g.y_max_px }}" x2="{{ g.ancho }}" y2="{{ g.y_max_px }}"/>
+                <line class="g-reja g-reja-suave" x1="0" y1="{{ g.y_medio }}" x2="{{ g.ancho }}" y2="{{ g.y_medio }}"/>
+                {% endif %}
+                <line class="g-reja" x1="0" y1="{{ g.y_min_px if g.y_min_px is defined else (g.alto - 12) }}" x2="{{ g.ancho }}" y2="{{ g.y_min_px if g.y_min_px is defined else (g.alto - 12) }}"/>
+                {% for seg in g.segmentos %}
+                <polyline class="g-linea" points="{{ seg }}"/>
+                {% endfor %}
+                {% for p in g.puntos %}{% if p %}
+                {% set es_cero = p.es_cero if p.es_cero is defined else (p.valor == 0) %}
+                <circle class="g-punto {{ 'g-punto-cero' if es_cero else '' }}"
+                        cx="{{ p.x }}" cy="{{ p.y }}"
+                        r="{{ (4.2 if g.solo_puntos else 3.2) if es_cero else (3.8 if g.solo_puntos else 2.8) }}">
+                    <title>{% if p.fecha is defined %}{{ p.fecha|fecha }} · {% endif %}{{ _fmt_eje(p.valor) }}{{ ' ' ~ unidad if unidad else '' }}</title>
+                </circle>
+                {% endif %}{% endfor %}
+            </svg>
+        </div>
     </div>
-    {% endif %}
+    <figcaption class="grafico-pie">
+        <span>{{ etiqueta_min or ('Unidad: ' ~ unidad if unidad else 'Inicio de serie') }}</span>
+        <span class="grafico-pie-centro">
+            {% if rango %}de {{ _fmt_eje(g.min) }} a {{ _fmt_eje(g.max) }}{% if unidad %} {{ unidad }}{% endif %}
+            {% elif unidad %}{{ unidad }}{% endif %}
+        </span>
+        <span>{{ etiqueta_max or ('Orden cronológico' if not g.tiene_fechas|default(false) else '') }}</span>
+    </figcaption>
+</figure>
+{% else %}
+<div class="vacio vacio-compacto">
+    {{ icono('estadisticas') }}
+    <p>Sin datos registrados para graficar{% if nombre %} ({{ nombre }}){% endif %}.</p>
 </div>
+{% endif %}
 {% endmacro %}
 
-{% macro barras(g, etiqueta_min='', etiqueta_max='') %}
-<div class="grafico">
-    <svg viewBox="0 0 {{ g.ancho }} {{ g.alto }}" preserveAspectRatio="none" role="img">
-        <line class="g-reja" x1="0" y1="{{ g.piso }}" x2="{{ g.ancho }}" y2="{{ g.piso }}"/>
-        {% for b in g.barras %}
-        <rect class="{{ 'g-barra-vacia' if b.vacia else 'g-barra' }}"
-              x="{{ b.x }}" y="{{ b.y if not b.vacia else g.piso - 2 }}"
-              width="{{ b.w }}" height="{{ b.h if not b.vacia else 2 }}" rx="2"/>
-        {% endfor %}
-    </svg>
-    {% if etiqueta_min or etiqueta_max %}
-    <div class="grafico-pie"><span>{{ etiqueta_min }}</span><span>{{ etiqueta_max }}</span></div>
+{% macro barras(g, etiqueta_min='', etiqueta_max='', nombre='', unidad='') %}
+{% set hay_datos = g.tiene_datos if g.tiene_datos is defined else (g.barras|rejectattr('vacia')|list|length > 0) %}
+{% if hay_datos %}
+{% set titulo_aria = (nombre or 'Gráfico de barras') ~ (' (' ~ unidad ~ ')' if unidad else '') ~ '. Escala de 0 a ' ~ _fmt_eje(g.max) ~ ('. Período: ' ~ etiqueta_min ~ ' a ' ~ etiqueta_max if etiqueta_min and etiqueta_max else '') %}
+<figure class="grafico">
+    <div class="grafico-marco">
+        <div class="grafico-eje-y" aria-hidden="true">
+            <span>{{ _fmt_eje(g.max) }}</span>
+            {% if g.medio is defined %}<span>{{ _fmt_eje(g.medio) }}</span>{% endif %}
+            <span>0</span>
+        </div>
+        <div class="grafico-lienzo">
+            <svg viewBox="0 0 {{ g.ancho }} {{ g.alto }}" role="img" aria-label="{{ titulo_aria }}">
+                <title>{{ titulo_aria }}</title>
+                {% if g.y_tope is defined %}
+                <line class="g-reja g-reja-suave" x1="0" y1="{{ g.y_tope }}" x2="{{ g.ancho }}" y2="{{ g.y_tope }}"/>
+                <line class="g-reja g-reja-suave" x1="0" y1="{{ g.y_medio }}" x2="{{ g.ancho }}" y2="{{ g.y_medio }}"/>
+                {% endif %}
+                <line class="g-reja" x1="0" y1="{{ g.piso }}" x2="{{ g.ancho }}" y2="{{ g.piso }}"/>
+                {% for b in g.barras %}
+                {% set es_cero = b.es_cero if b.es_cero is defined else (not b.vacia and b.valor == 0) %}
+                <rect class="{{ 'g-barra-vacia' if b.vacia else ('g-barra-cero' if es_cero else 'g-barra') }}"
+                      x="{{ b.x }}"
+                      y="{{ g.piso - 2 if b.vacia else (g.piso - 4 if es_cero else b.y) }}"
+                      width="{{ b.w }}"
+                      height="{{ 2 if b.vacia else (4 if es_cero else b.h) }}"
+                      rx="2">
+                    <title>{% if b.etiqueta is defined %}{{ b.etiqueta }} · {% endif %}{% if b.vacia %}Sin registro{% else %}{{ _fmt_eje(b.valor) }}{{ ' ' ~ unidad if unidad else '' }}{% endif %}</title>
+                </rect>
+                {% endfor %}
+            </svg>
+        </div>
+    </div>
+    {% if etiqueta_min or etiqueta_max or unidad %}
+    <figcaption class="grafico-pie">
+        <span>{{ etiqueta_min }}</span>
+        {% if unidad %}<span class="grafico-pie-centro">{{ unidad }}</span>{% endif %}
+        <span>{{ etiqueta_max }}</span>
+    </figcaption>
     {% endif %}
+</figure>
+{% else %}
+<div class="vacio vacio-compacto">
+    {{ icono('estadisticas') }}
+    <p>Sin datos registrados para graficar{% if nombre %} ({{ nombre }}){% endif %}.</p>
 </div>
+{% endif %}
 {% endmacro %}
 
-{% macro dispersion(g, eje_x='', eje_y='') %}
-<div class="grafico">
-    <svg viewBox="0 0 {{ g.ancho }} {{ g.alto }}" role="img">
-        <line class="g-reja" x1="0" y1="{{ g.alto - 6 }}" x2="{{ g.ancho }}" y2="{{ g.alto - 6 }}"/>
-        {% for p in g.puntos %}
-        <circle class="g-disperso" cx="{{ p.x }}" cy="{{ p.y }}" r="5"/>
-        {% endfor %}
-    </svg>
-    <div class="grafico-pie"><span>{{ eje_x }}</span><span>{{ eje_y }}</span></div>
+{% macro dispersion(g, eje_x='', eje_y='', nombre='') %}
+{% if g.puntos %}
+{% set titulo_aria = (nombre or 'Gráfico de dispersión') ~ ('. ' ~ eje_x ~ ' frente a ' ~ eje_y if eje_x or eje_y else '') %}
+<figure class="grafico">
+    <div class="grafico-lienzo">
+        <svg viewBox="0 0 {{ g.ancho }} {{ g.alto }}" role="img" aria-label="{{ titulo_aria }}">
+            <title>{{ titulo_aria }}</title>
+            <line class="g-reja" x1="0" y1="{{ g.alto - 6 }}" x2="{{ g.ancho }}" y2="{{ g.alto - 6 }}"/>
+            {% for p in g.puntos %}
+            <circle class="g-disperso" cx="{{ p.x }}" cy="{{ p.y }}" r="5">
+                <title>{{ p.vx }} · {{ p.vy }}</title>
+            </circle>
+            {% endfor %}
+        </svg>
+    </div>
+    <figcaption class="grafico-pie"><span>{{ eje_x }}</span><span>{{ eje_y }}</span></figcaption>
+</figure>
+{% else %}
+<div class="vacio vacio-compacto">
+    {{ icono('estadisticas') }}
+    <p>Sin pares de datos suficientes para graficar.</p>
 </div>
+{% endif %}
 {% endmacro %}
 
 {# Barra horizontal 0–5 para el promedio de cada ítem del cuestionario #}
