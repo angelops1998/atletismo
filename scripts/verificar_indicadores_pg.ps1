@@ -1,4 +1,4 @@
-param([string]$Python = ".\.venv\Scripts\python.exe")
+﻿param([string]$Python = ".\.venv\Scripts\python.exe")
 
 $ErrorActionPreference = 'Stop'
 $pythonPath = (Get-Command $Python -ErrorAction Stop).Source
@@ -51,7 +51,7 @@ COMMENT ON DATABASE $base IS 'atletismo-validation:$instancia';
         if ($LASTEXITCODE -ne 0) { throw 'Falló la preparación de PostgreSQL.' }
         $env:PARTE_DIARIA_TEST_DATABASE_URL = "postgresql://${usuario}:${clave}@127.0.0.1:${puerto}/$base"
         $env:PARTE_DIARIA_PG_DISPOSABLE_VERIFIED = "cid=$cid;db=$base;user=$usuario"
-        & $pythonPath -m pytest -q -ra -m pg tests/test_indicadores_diarios.py tests/test_evolucion_atleta.py tests/test_panel_versiones_pg.py tests/test_parte_diaria_concurrency_pg.py -k 'not migrado'
+        & $pythonPath -m pytest -q -ra -m pg tests/test_indicadores_diarios.py tests/test_evolucion_atleta.py tests/test_panel_versiones_pg.py tests/test_panel_administrativo.py tests/test_parte_diaria_concurrency_pg.py -k 'not migrado'
         $resultado = $LASTEXITCODE
     } finally {
         if ($cid -match '^[a-f0-9]{64}$') { docker stop --time 3 $cid | Out-Null }

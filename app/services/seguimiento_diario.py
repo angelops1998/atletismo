@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from datetime import date
+from datetime import date, timedelta
 from statistics import mean
 
 from sqlalchemy import func, or_
@@ -440,6 +440,70 @@ def resumen_reportes(reportes: list[ParteDiaria], atletas: list[User], desde: da
         "sesiones_descanso": {"cantidad": len(sesiones_descanso), "por_tipo": resumen_sesiones(sesiones_descanso)},
         "tendencia": tendencia,
         "filas_atletas": resumen_atletas,
+    }
+
+
+CATEGORIAS_ESTANDAR = (
+    "Pequeños (5 a 8)",
+    "Menores (10 a 13)",
+    "Juveniles",
+    "Mayores",
+    "Máster",
+)
+
+
+def categorias_club(db: Session) -> list[str]:
+    """Devuelve las categorías configuradas junto a las presentes en el padrón."""
+    existentes = {
+        c for (c,) in db.query(User.categoria)
+        .filter(User.role == "atleta", User.categoria.isnot(None), User.categoria != "")
+        .distinct().all()
+    }
+    ordenadas = list(CATEGORIAS_ESTANDAR)
+    for cat in sorted(existentes):
+        if cat not in ordenadas:
+            ordenadas.append(cat)
+    return ordenadas
+
+
+def comparar_atletas(reportes: list[ParteDiaria], atletas: list[User], desde: date, hasta: date) -> dict:
+    """Arma series comparativas de hasta cuatro atletas sin mezclar escalas."""
+    por_atleta: dict[int, list[ParteDiaria]] = defaultdict(list)
+    for r in reportes:
+        por_atleta[r.atleta_id].append(r)
+
+    series_mclean, series_sueno, series_carga, series_hist = [], [], [], []
+    tiene_historico = False
+    for a in atletas[:4]:
+        rows = por_atleta.get(a.id, [])
+        mclean_map, sueno_map, carga_map, hist_map = {}, {}, {}, {}
+        for r in rows:
+            if r.version_cuestionario == "mclean_1_5":
+                vals = [getattr(r, c) for c, _ in INDICADORES_MCLEAN]
+                if all(v is not None for v in vals):
+                    mclean_map[r.fecha] = sum(vals)
+            else:
+                tiene_historico = True
+                if r.sueno_calidad is not None:
+                    hist_map[r.fecha] = float(r.sueno_calidad)
+            if r.horas_sueno is not None:
+                sueno_map[r.fecha] = float(r.horas_sueno)
+            carga = carga_medida(r.entreno_hoy, r.rpe_diario, r.duracion_total_min)
+            if carga is not None:
+                carga_map[r.fecha] = carga
+        series_mclean.append({"nombre": a.nombre, "por_fecha": mclean_map})
+        series_sueno.append({"nombre": a.nombre, "por_fecha": sueno_map})
+        series_carga.append({"nombre": a.nombre, "por_fecha": carga_map})
+        series_hist.append({"nombre": a.nombre, "por_fecha": hist_map})
+
+    return {
+        "tiene_historico": tiene_historico,
+        "graficos": {
+            "mclean_suma": grafico.comparar_lineas(series_mclean, desde=desde, hasta=hasta, minimo=5, maximo=25),
+            "horas_sueno": grafico.comparar_lineas(series_sueno, desde=desde, hasta=hasta, minimo=0, maximo=24),
+            "carga": grafico.comparar_lineas(series_carga, desde=desde, hasta=hasta, minimo=0, maximo=None),
+            "historico_sueno": grafico.comparar_lineas(series_hist, desde=desde, hasta=hasta, minimo=1, maximo=10) if tiene_historico else None,
+        },
     }
 
 

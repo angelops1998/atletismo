@@ -2,7 +2,7 @@
 {% extends "base.html" %}
 {% from "_iconos.html" import icono %}
 {% from "_graficos.html" import linea %}
-{% from "_componentes.html" import tabla_responsiva, estado_vacio %}
+{% from "_componentes.html" import kpi, indicador, tabla_responsiva, estado_vacio %}
 {% block title %}{{ atleta.nombre }} — {{ club.club_nombre }}{% endblock %}
 
 {% block barra %}
@@ -25,7 +25,7 @@
 <a href="/atletas" class="volver">{{ icono('flecha-izq') }} Todos los atletas</a>
 
 {% if password_nueva %}
-<div class="aviso aviso-atencion" style="margin-bottom:14px">
+<div class="aviso aviso-atencion aviso-separado">
     <strong>Contraseña provisoria: {{ password_nueva }}</strong><br>
     Dictásela ahora: no se vuelve a mostrar. La app le va a pedir que la cambie
     cuando entre.
@@ -33,36 +33,122 @@
 {% endif %}
 
 {% if not atleta.is_active %}
-<div class="aviso aviso-info" style="margin-bottom:14px">
-    Este atleta está dado de baja: no cuenta para las estadísticas ni para la cobranza.
+<div class="aviso aviso-info aviso-separado">
+    Este atleta está dado de baja: conserva su historial, pero no cuenta para las estadísticas del padrón activo ni para la cobranza.
 </div>
 {% endif %}
 
-<div class="seccion-titulo"><h2>Resumen diario</h2><span class="tenue">{{ resumen_diario.reportes }} partes en el período seleccionado</span></div>
+{% if atleta.observaciones_medicas or atleta.contacto_emergencia %}
+<div class="aviso aviso-atencion aviso-separado">
+    {% if atleta.observaciones_medicas %}<div><strong>Observaciones médicas:</strong> {{ atleta.observaciones_medicas }}</div>{% endif %}
+    {% if atleta.contacto_emergencia %}<div><strong>Emergencia:</strong> {{ atleta.contacto_emergencia }}</div>{% endif %}
+</div>
+{% endif %}
+
+<nav class="ficha-indice" aria-label="Secciones de la ficha">
+    <a href="#sec-resumen" class="btn btn-sm">Resumen</a>
+    <a href="#sec-bienestar" class="btn btn-sm">Bienestar</a>
+    <a href="#sec-entrenamiento" class="btn btn-sm">Entrenamiento</a>
+    <a href="#sec-historial" class="btn btn-sm">Historial diario</a>
+    <a href="#sec-marcas" class="btn btn-sm">Marcas</a>
+    <a href="#sec-asistencia" class="btn btn-sm">Asistencia</a>
+    <a href="#sec-administracion" class="btn btn-sm">Administración</a>
+</nav>
+
+<div class="seccion-titulo" id="sec-resumen">
+    <h2>Resumen diario</h2>
+    <span class="tenue">{{ resumen_diario.reportes }} partes en el período seleccionado</span>
+</div>
+
+<div class="filtros-presets" aria-label="Presets de período">
+    {% for d in (7, 30, 90) %}
+    <a href="/atletas/{{ atleta.id }}?dias={{ d }}" class="btn btn-sm {{ 'btn-primario' if dias_preset == (d|string) }}">{{ d }} días</a>
+    {% endfor %}
+    <a class="btn btn-sm {{ 'btn-primario' if not desde_diario and not hasta_diario }}" href="/atletas/{{ atleta.id }}">Todo el historial</a>
+</div>
+
 <form method="get" action="/atletas/{{ atleta.id }}" class="filtros-fecha filtros-barra" aria-label="Filtrar historial del atleta">
     <label for="desde-diario">Desde</label><input id="desde-diario" type="date" name="desde" value="{{ desde_diario.isoformat() if desde_diario else '' }}">
     <label for="hasta-diario">Hasta</label><input id="hasta-diario" type="date" name="hasta" value="{{ hasta_diario.isoformat() if hasta_diario else '' }}">
     <button class="btn btn-sm btn-primario" type="submit">Filtrar</button>
-    <a class="btn btn-sm" href="/atletas/{{ atleta.id }}">Todo el historial</a>
+    <a class="btn btn-sm" href="/atletas/{{ atleta.id }}">Limpiar</a>
 </form>
-<p class="apunte">{% if desde_diario or hasta_diario %}Indicadores calculados solo con partes diarios entre {{ desde_diario|fecha if desde_diario else 'el inicio del registro' }} y {{ hasta_diario|fecha if hasta_diario else 'hoy' }}.{% elif resumen_diario.primera_fecha %}Indicadores calculados solo con los partes diarios entre {{ resumen_diario.primera_fecha|fecha }} y {{ resumen_diario.ultima_fecha|fecha }}.{% else %}Todavía no hay partes diarios para resumir.{% endif %}</p>
+
+<p class="apunte">
+    {% if desde_diario or hasta_diario %}Indicadores calculados solo con partes diarios entre {{ desde_diario|fecha if desde_diario else 'el inicio del registro' }} y {{ hasta_diario|fecha if hasta_diario else 'hoy' }}.
+    {% elif resumen_diario.primera_fecha %}Indicadores calculados solo con los partes diarios entre {{ resumen_diario.primera_fecha|fecha }} y {{ resumen_diario.ultima_fecha|fecha }}.
+    {% else %}Todavía no hay partes diarios para resumir.{% endif %}
+    {% if resumen_diario.cobertura.esperados is not none %}
+    Cobertura desde el alta en el padrón activo · {{ resumen_diario.cobertura.registrados }}/{{ resumen_diario.cobertura.esperados }} días calendario{% if resumen_diario.cobertura.porcentaje is not none %} ({{ resumen_diario.cobertura.porcentaje }}%){% endif %}.
+    {% else %}
+    Cobertura desconocida sin alta registrada o fuera del padrón activo actual.
+    {% endif %}
+</p>
+
 <div class="kpis" style="margin-top:12px">
-    <div class="kpi"><div class="valor">{{ resumen_diario.reportes }}</div><div class="etiqueta">Partes diarios</div><div class="detalle">observaciones reales</div></div>
-    <div class="kpi"><div class="valor">{{ ('%.1f'|format(resumen_diario.promedios.sueno_calidad)) if resumen_diario.promedios.sueno_calidad is not none else '—' }}</div><div class="etiqueta">Calidad del sueño</div><div class="detalle">promedio · escala 1–10</div></div>
-    <div class="kpi"><div class="valor">{{ ('%.1f'|format(resumen_diario.promedios.fatiga)) if resumen_diario.promedios.fatiga is not none else '—' }}</div><div class="etiqueta">Fatiga</div><div class="detalle">promedio · escala 1–10</div></div>
-    <div class="kpi"><div class="valor">{{ ('%.1f'|format(resumen_diario.promedios.dolor_muscular)) if resumen_diario.promedios.dolor_muscular is not none else '—' }}</div><div class="etiqueta">Dolor muscular</div><div class="detalle">promedio · escala 1–10</div></div>
-    <div class="kpi"><div class="valor">{{ ('%.1f'|format(resumen_diario.promedios.estres)) if resumen_diario.promedios.estres is not none else '—' }}</div><div class="etiqueta">Estrés</div><div class="detalle">promedio · escala 1–10</div></div>
-    <div class="kpi"><div class="valor">{{ ('%.1f'|format(resumen_diario.promedios.animo)) if resumen_diario.promedios.animo is not none else '—' }}</div><div class="etiqueta">Ánimo</div><div class="detalle">promedio · escala 1–10</div></div>
-    <div class="kpi"><div class="valor">{{ ('%.1f'|format(resumen_diario.promedios.horas_sueno)) if resumen_diario.promedios.horas_sueno is not none else '—' }}</div><div class="etiqueta">Horas de sueño</div><div class="detalle">promedio por noche</div></div>
+    {{ kpi(resumen_diario.reportes, 'Partes diarios', 'observaciones reales') }}
+    {{ kpi(resumen_diario.promedios.mclean_suma if resumen_diario.promedios.mclean_suma is not none else '—', 'Suma McLean', 'promedio 5–25 · ' ~ resumen_diario.indicadores.mclean_registrados ~ ' partes') }}
+    {{ kpi(('%.1f'|format(resumen_diario.promedios.horas_sueno)) if resumen_diario.promedios.horas_sueno is not none else '—', 'Horas de sueño', 'promedio por noche') }}
+    {{ kpi(resumen_diario.entrenaron ~ ' / ' ~ resumen_diario.no_entrenaron if resumen_diario.reportes else '—', 'Entrenó / no entrenó', 'respuestas en los partes diarios', tono='tartan') }}
     <div class="kpi {{ 'kpi-mal' if resumen_diario.molestias else '' }}"><div class="valor">{{ resumen_diario.molestias if resumen_diario.reportes else '—' }}</div><div class="etiqueta">Molestias declaradas</div><div class="detalle">partes del período</div></div>
     <div class="kpi {{ 'kpi-mal' if resumen_diario.sintomas else '' }}"><div class="valor">{{ resumen_diario.sintomas if resumen_diario.reportes else '—' }}</div><div class="etiqueta">Síntomas declarados</div><div class="detalle">partes del período</div></div>
-    <div class="kpi kpi-tartan"><div class="valor">{{ resumen_diario.entrenaron ~ ' / ' ~ resumen_diario.no_entrenaron if resumen_diario.reportes else '—' }}</div><div class="etiqueta">Entrenó / no entrenó</div><div class="detalle">respuestas en los partes diarios</div></div>
     <div class="kpi {{ 'kpi-mal' if cuenta.estado == 'debe' else 'kpi-ok' }}">
         <div class="valor" style="font-size:19px">{{ cuenta.texto }}</div>
         <div class="etiqueta">Cuota</div>
         <div class="detalle">{{ atleta.cuota_mensual|monto }} por mes</div>
     </div>
 </div>
+
+<div class="seccion-titulo" id="sec-bienestar"><h2>Bienestar</h2></div>
+<div class="card"><div class="card-head"><h3>Bienestar McLean · escala 1–5</h3><span class="tenue">{{ resumen_diario.indicadores.mclean_registrados }} partes</span></div><div class="card-body">
+    <div class="item-chips">
+        {% for campo, etiqueta in [('mclean_sueno','Sueño'), ('mclean_fatiga','Fatiga'), ('mclean_dolor_muscular','Dolor muscular'), ('mclean_estres','Estrés'), ('mclean_animo','Ánimo')] %}
+        <span class="chip">{{ etiqueta }}: {{ resumen_diario.promedios[campo] if resumen_diario.promedios[campo] is not none else '—' }}/5</span>
+        {% endfor %}
+        <span class="chip chip-tartan">Suma promedio: {{ resumen_diario.promedios.mclean_suma if resumen_diario.promedios.mclean_suma is not none else '—' }}/25</span>
+        <span class="chip">Promedio de respuestas: {{ resumen_diario.promedios.mclean_promedio if resumen_diario.promedios.mclean_promedio is not none else '—' }}/5</span>
+    </div>
+</div></div>
+
+<div class="card" style="margin-top:12px"><div class="card-head"><h3>Registros diarios previos · escala 1–10</h3><span class="tenue">escala 1–10</span></div><div class="card-body">
+    <div class="kpis">
+        <div class="kpi"><div class="valor">{{ ('%.1f'|format(resumen_diario.promedios.sueno_calidad)) if resumen_diario.promedios.sueno_calidad is not none else '—' }}</div><div class="etiqueta">Calidad del sueño</div><div class="detalle">promedio · escala 1–10</div></div>
+        <div class="kpi"><div class="valor">{{ ('%.1f'|format(resumen_diario.promedios.fatiga)) if resumen_diario.promedios.fatiga is not none else '—' }}</div><div class="etiqueta">Fatiga</div><div class="detalle">promedio · escala 1–10</div></div>
+        <div class="kpi"><div class="valor">{{ ('%.1f'|format(resumen_diario.promedios.dolor_muscular)) if resumen_diario.promedios.dolor_muscular is not none else '—' }}</div><div class="etiqueta">Dolor muscular</div><div class="detalle">promedio · escala 1–10</div></div>
+        <div class="kpi"><div class="valor">{{ ('%.1f'|format(resumen_diario.promedios.estres)) if resumen_diario.promedios.estres is not none else '—' }}</div><div class="etiqueta">Estrés</div><div class="detalle">promedio · escala 1–10</div></div>
+        <div class="kpi"><div class="valor">{{ ('%.1f'|format(resumen_diario.promedios.animo)) if resumen_diario.promedios.animo is not none else '—' }}</div><div class="etiqueta">Ánimo</div><div class="detalle">promedio · escala 1–10</div></div>
+    </div>
+</div></div>
+
+<div class="seccion-titulo"><h2>Evolución diaria</h2></div>
+{% if resumen_diario.reportes %}
+<div class="split">
+    {% for campo in ('mclean_suma', 'mclean_promedio', 'horas_sueno') %}
+    {% set config = campos_graficos_diarios[campo] %}
+    <div class="card"><div class="card-head"><h3>{{ config[0] }}</h3><span class="tenue">{{ config[3] }}</span></div>
+        <div class="card-body">{{ linea(graficos_diarios[campo], resumen_diario.primera_fecha|fecha_corta if resumen_diario.primera_fecha else '', resumen_diario.ultima_fecha|fecha_corta if resumen_diario.ultima_fecha else '', rango=true, nombre=config[0], unidad=config[3]) }}
+            <p class="apunte">Observaciones en orden cronológico. Un corte indica un día sin parte; no se le asigna cero.</p>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+<details class="card" style="margin-top:12px" {% if resumen_diario.indicadores.mclean_registrados < resumen_diario.reportes %}open{% endif %}>
+    <summary class="card-head resumen-diario"><h3>Desglose por ítem (McLean 1–5 y escala 1–10)</h3><span class="tenue">Ver indicadores</span></summary>
+    <div class="card-body">
+        <div class="split">
+            {% for campo, config in campos_graficos_diarios.items() if campo not in ('mclean_suma', 'mclean_promedio', 'horas_sueno') %}
+            <div class="card"><div class="card-head"><h3>{{ config[0] }}</h3><span class="tenue">{{ config[3] }}</span></div>
+                <div class="card-body">{{ linea(graficos_diarios[campo], resumen_diario.primera_fecha|fecha_corta if resumen_diario.primera_fecha else '', resumen_diario.ultima_fecha|fecha_corta if resumen_diario.ultima_fecha else '', rango=true, nombre=config[0], unidad=config[3]) }}</div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</details>
+{% else %}<div class="card"><div class="card-body">{{ estado_vacio('No hay observaciones diarias para graficar en este período.', 'estadisticas', compacto=true) }}</div></div>{% endif %}
+
+<div class="seccion-titulo" id="sec-entrenamiento"><h2>Entrenamiento y carga</h2></div>
+<p class="apunte" style="margin-bottom:10px">RPE diario medio · <strong>{{ resumen_diario.indicadores.rpe_diario_promedio if resumen_diario.indicadores.rpe_diario_promedio is not none else '—' }}</strong> ({{ resumen_diario.indicadores.rpe_diario_registrados }} entrenamientos con RPE{% if resumen_diario.indicadores.rpe_diario_sin_registro %}, {{ resumen_diario.indicadores.rpe_diario_sin_registro }} sin RPE{% endif %}).</p>
+{% with cargas=resumen_diario.cargas, mostrar_mediciones=false %}{% include "panel/_carga_interna.html" %}{% endwith %}
 
 <div class="card"><div class="card-head"><h3>Sesiones individuales en partes de entrenamiento</h3></div><div class="card-body">
     {% if resumen_diario.sesiones.cantidad %}
@@ -82,56 +168,30 @@
     {% endif %}
 </div></div>
 
-<div class="card"><div class="card-head"><h3>Bienestar McLean · escala 1–5</h3></div><div class="card-body">
-{% for campo, etiqueta in [('mclean_sueno','Sueño'), ('mclean_fatiga','Fatiga'), ('mclean_dolor_muscular','Dolor muscular'), ('mclean_estres','Estrés'), ('mclean_animo','Ánimo')] %}
-<span class="chip">{{ etiqueta }}: {{ resumen_diario.promedios[campo] if resumen_diario.promedios[campo] is not none else '—' }}/5</span>
-{% endfor %}
-<span class="chip">Suma promedio: {{ resumen_diario.promedios.mclean_suma if resumen_diario.promedios.mclean_suma is not none else '—' }}/25</span>
-<span class="chip">Promedio de respuestas: {{ resumen_diario.promedios.mclean_promedio if resumen_diario.promedios.mclean_promedio is not none else '—' }}/5</span>
-</div></div>
-
-{% if resumen_diario.cobertura.esperados is not none %}
-<p class="apunte">Cobertura desde el alta en el padrón activo · {{ resumen_diario.cobertura.registrados }}/{{ resumen_diario.cobertura.esperados }} días calendario.</p>
-{% else %}
-<p class="apunte">Cobertura desconocida sin alta registrada o fuera del padrón activo actual.</p>
-{% endif %}
-<p class="apunte">RPE diario medio · {{ resumen_diario.indicadores.rpe_diario_promedio if resumen_diario.indicadores.rpe_diario_promedio is not none else '—' }} ({{ resumen_diario.indicadores.rpe_diario_registrados }} entrenamientos con RPE).</p>
-{% with cargas=resumen_diario.cargas, mostrar_mediciones=false %}{% include "panel/_carga_interna.html" %}{% endwith %}
-
-<div class="seccion-titulo"><h2>Evolución diaria</h2></div>
-{% if resumen_diario.reportes %}
-<div class="split">
-    {% for campo, config in campos_graficos_diarios.items() %}
-    <div class="card"><div class="card-head"><h3>{{ config[0] }}</h3><span class="tenue">{{ config[3] }}</span></div>
-        <div class="card-body">{{ linea(graficos_diarios[campo], resumen_diario.primera_fecha|fecha_corta if resumen_diario.primera_fecha else '', resumen_diario.ultima_fecha|fecha_corta if resumen_diario.ultima_fecha else '', rango=true, nombre=config[0], unidad=config[3]) }}
-            <p class="apunte">Observaciones en orden cronológico. Un corte indica un día sin parte; no se le asigna cero.</p>
-        </div>
-    </div>
-    {% endfor %}
-</div>
-{% else %}<div class="card"><div class="card-body"><p>No hay observaciones diarias para graficar en este período.</p></div></div>{% endif %}
-
-<div class="seccion-titulo"><h2>Historial diario</h2><span class="tenue">{{ total_reportes_diarios }} partes · página {{ pagina_diaria }} de {{ paginas_diarias }}</span></div>
+<div class="seccion-titulo" id="sec-historial"><h2>Historial diario</h2><span class="tenue">{{ total_reportes_diarios }} partes · página {{ pagina_diaria }} de {{ paginas_diarias }}</span></div>
 {% if reportes_diarios %}
-<div class="card">{% call tabla_responsiva('Historial diario del atleta', 'tabla-sticky-primera') %}<table class="tabla-historial-diario">
-    <thead><tr><th>Fecha</th><th class="num">Sueño</th><th class="num">Fatiga</th><th class="num">Dolor muscular</th><th class="num">Estrés</th><th class="num">Ánimo</th><th class="num">Horas</th><th>Entrenamiento</th><th class="num">Sesiones</th><th>Molestia</th><th>Síntomas</th><th>Comentario</th><th></th></tr></thead>
-    <tbody>{% for r in reportes_diarios %}<tr>
+<div class="card solo-escritorio">{% call tabla_responsiva('Historial diario del atleta', 'tabla-sticky-primera') %}<table class="tabla-historial-diario">
+    <thead><tr><th>Fecha y versión</th><th class="num">Sueño</th><th class="num">Fatiga</th><th class="num">Dolor</th><th class="num">Estrés</th><th class="num">Ánimo</th><th class="num">Horas</th><th>Entrenamiento</th><th class="num">Carga (UA)</th><th>Molestia</th><th>Síntomas</th><th></th></tr></thead>
+    <tbody>{% for r in reportes_diarios %}
+    {% set carga_r = carga_diaria(r) %}
+    <tr class="{{ 'fila-seleccionada' if detalle_id == r.id }}">
         <td>{{ r.fecha|fecha_corta }} · {{ 'McLean 1–5' if r.version_cuestionario == 'mclean_1_5' else 'Histórico 1–10' }}</td>
         {% for campo in ['sueno', 'fatiga', 'dolor_muscular', 'estres', 'animo'] %}
         {% set nombre = ('mclean_' ~ campo) if r.version_cuestionario == 'mclean_1_5' else ('sueno_calidad' if campo == 'sueno' else campo) %}
         <td class="num">{{ r|attr(nombre) if r|attr(nombre) is not none else '—' }}</td>{% endfor %}
         <td class="num">{{ ('%.1f'|format(r.horas_sueno)) if r.horas_sueno is not none else '—' }}</td>
-        <td>{% if not r.entreno_hoy %}No entrenó{% elif r.tipo_entrenamiento_diario %}{{ dict(aerobico='Aeróbico', lactico='Láctico', velocidad='Velocidad', fuerza='Fuerza')[r.tipo_entrenamiento_diario] }} · tipo diario{% elif r.entrenamiento_principal %}{{ 'Aeróbico' if r.entrenamiento_principal.estructura_tipo == 'aerobico' else 'Velocidad' }} · {{ r.entrenamiento_principal.series }}×{{ r.entrenamiento_principal.repeticiones_por_serie }}×{{ r.entrenamiento_principal.distancia_m }} m{% else %}Entrenó{% endif %}</td>
-        <td class="num">{{ r.sesiones|length }}</td>
+        <td>{% if not r.entreno_hoy %}No entrenó{% elif r.tipo_entrenamiento_diario %}{{ dict(aerobico='Aeróbico', lactico='Láctico', velocidad='Velocidad', fuerza='Fuerza')[r.tipo_entrenamiento_diario] }}{% elif r.entrenamiento_principal %}{{ 'Aeróbico' if r.entrenamiento_principal.estructura_tipo == 'aerobico' else 'Velocidad' }} · {{ r.entrenamiento_principal.series }}×{{ r.entrenamiento_principal.repeticiones_por_serie }}×{{ r.entrenamiento_principal.distancia_m }} m{% else %}Entrenó{% endif %}</td>
+        <td class="num mono-num">{% if not r.entreno_hoy %}0 UA{% elif carga_r is not none %}{{ carga_r }} UA{% else %}No calculada{% endif %}</td>
         <td>{% if r.hay_molestia %}<span class="chip chip-mal">Sí · {{ r.molestia_dolor or '—' }}/10</span>{% else %}No{% endif %}</td>
         <td>{% if r.sintomas_enfermedad %}<span class="chip chip-atencion">Sí</span>{% else %}No{% endif %}</td>
-        <td class="comentario-resumen">{% if r.comentarios %}{{ r.comentarios[:72] }}{% if r.comentarios|length > 72 %}…{% endif %}{% else %}—{% endif %}</td>
-        <td><a class="btn btn-sm" href="/atletas/{{ atleta.id }}?desde={{ r.fecha.isoformat() }}&hasta={{ r.fecha.isoformat() }}#reporte-{{ r.id }}">Detalle</a></td>
+        <td><a class="btn btn-sm {{ 'btn-primario' if detalle_id == r.id }}" href="/atletas/{{ atleta.id }}?{% if desde_diario %}desde={{ desde_diario.isoformat() }}&{% endif %}{% if hasta_diario %}hasta={{ hasta_diario.isoformat() }}&{% endif %}pagina={{ pagina_diaria }}&detalle={{ r.id }}#reporte-{{ r.id }}">Detalle</a></td>
     </tr>{% endfor %}</tbody>
 </table>{% endcall %}</div>
+
 <div class="lista-reportes">
     {% for r in reportes_diarios %}
-    <details class="card reporte-diario" id="reporte-{{ r.id }}" {% if request.query_params.get('desde') == r.fecha.isoformat() and request.query_params.get('hasta') == r.fecha.isoformat() %}open{% endif %}>
+    {% set es_activo = (detalle_id == r.id) %}
+    <details class="card reporte-diario {{ 'detalle-seleccionado' if es_activo else 'solo-movil' }}" id="reporte-{{ r.id }}" {% if es_activo %}open{% endif %}>
         <summary class="card-head resumen-diario">
             <strong>{{ r.fecha|fecha }}</strong>
             <span class="chip {{ 'chip-ok' if r.entreno_hoy else 'chip-atencion' }}">{{ 'Entrenó' if r.entreno_hoy else 'No entrenó' }}</span>
@@ -199,7 +259,7 @@
 <div class="card"><div class="card-body">{{ estado_vacio('No hay partes diarios en el período seleccionado.' if (desde_diario or hasta_diario) else 'Todavía no hay partes diarios para este atleta.', 'parte', compacto=true) }}</div></div>
 {% endif %}
 
-<div class="seccion-titulo">
+<div class="seccion-titulo" id="sec-marcas">
     <h2>Marcas</h2>
     <a href="/marcas">Cargar una marca</a>
 </div>
@@ -251,7 +311,25 @@
 </div></div>
 {% endif %}
 
-<div class="seccion-titulo"><h2>Cuota y pagos</h2></div>
+<div class="seccion-titulo" id="sec-asistencia"><h2>Asistencia</h2></div>
+<div class="card">
+    <div class="card-body">
+        {% if asistencias %}
+        <p><strong>{{ presentes }}</strong> presentes de {{ asistencias|length }} listas tomadas.</p>
+        <div class="item-chips">
+            {% for a in asistencias %}
+            <span class="chip chip-{{ 'ok' if a.estado == 'presente' else ('info' if a.estado == 'justificado' else 'mal') }}">
+                {{ a.fecha|fecha_corta }} · {{ a.estado|capitalize }}
+            </span>
+            {% endfor %}
+        </div>
+        {% else %}
+        {{ estado_vacio('Todavía no hay asistencias registradas.', 'asistencia', compacto=true) }}
+        {% endif %}
+    </div>
+</div>
+
+<div class="seccion-titulo" id="sec-administracion"><h2>Administración · Cuota y pagos</h2></div>
 <div class="card">
     <div class="card-body">
         {% if cuenta.estado == 'debe' %}
@@ -302,24 +380,6 @@
     {% endif %}
 </div>
 
-<div class="seccion-titulo"><h2>Asistencia</h2></div>
-<div class="card">
-    <div class="card-body">
-        {% if asistencias %}
-        <p><strong>{{ presentes }}</strong> presentes de {{ asistencias|length }} listas tomadas.</p>
-        <div class="item-chips">
-            {% for a in asistencias %}
-            <span class="chip chip-{{ 'ok' if a.estado == 'presente' else ('info' if a.estado == 'justificado' else 'mal') }}">
-                {{ a.fecha|fecha_corta }}
-            </span>
-            {% endfor %}
-        </div>
-        {% else %}
-        {{ estado_vacio('Todavía no hay asistencias registradas.', 'asistencia', compacto=true) }}
-        {% endif %}
-    </div>
-</div>
-
 <div class="seccion-titulo"><h2>Ficha</h2></div>
 <div class="card">
     {% call tabla_responsiva('Ficha técnica del atleta') %}
@@ -341,6 +401,7 @@
     {% endcall %}
     <div class="card-body">
         <div class="acciones">
+            <a href="/atletas/{{ atleta.id }}/editar" class="btn btn-sm">Editar ficha</a>
             <form method="post" action="/atletas/{{ atleta.id }}/password"
                   data-confirmar="Se va a generar una contraseña nueva y la actual va a dejar de servir. ¿Seguir?">
                 {{ csrf_input(request) }}

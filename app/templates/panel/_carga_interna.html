@@ -5,8 +5,8 @@
     <div class="card-body">
         <p>RPE diario × duración total (minutos) = carga diaria (UA). Las sesiones históricas se muestran aparte y no se suman a esta carga.</p>
         {% if cargas.desde and cargas.hasta %}
-        <p>Carga registrada · <strong>{{ cargas.registrada ~ ' UA' if cargas.registrada is not none else 'Sin mediciones' }}</strong> · {{ cargas.medidos }}/{{ cargas.registros|length }} partes medidos.</p>
-        <p>Total completo ({{ cargas.desde|fecha_corta }} – {{ cargas.hasta|fecha_corta }}) · <strong>{{ cargas.total_periodo ~ ' UA' if cargas.total_periodo is not none else 'Incompleto' }}</strong>.</p>
+        <p>Carga registrada · <strong>{{ cargas.registrada ~ ' UA' if cargas.registrada is not none else 'Sin mediciones' }}</strong> · {{ cargas.medidos }}/{{ cargas.registros|length }} partes medidos (suma solo las observaciones con RPE y duración o descanso declarado).</p>
+        <p>Total completo ({{ cargas.desde|fecha_corta }} – {{ cargas.hasta|fecha_corta }}) · <strong>{{ cargas.total_periodo ~ ' UA' if cargas.total_periodo is not none else 'Incompleto' }}</strong> (exige medición en todos los días-atleta aplicables desde el alta).</p>
         {% endif %}
         <h4>Evolución de la carga diaria (UA)</h4>
         {{ linea(cargas.grafico, nombre='Evolución de la carga diaria', unidad='UA') }}

@@ -49,6 +49,101 @@ def linea_diaria(por_fecha, **opciones) -> dict:
     return linea([por_fecha.get(fecha) for fecha in fechas], fechas=fechas, **opciones)
 
 
+def comparar_lineas(series: Sequence[dict], *, desde: date | None = None, hasta: date | None = None,
+                    ancho: int = ANCHO, alto: int = 155,
+                    minimo: float | None = None, maximo: float | None = None) -> dict:
+    """Superpone hasta cuatro series sobre un eje calendario, escala y unidad comunes."""
+    todas_fechas = sorted({f for s in series for f in s["por_fecha"]})
+    if desde is not None and hasta is not None and desde <= hasta:
+        dias = (hasta - desde).days + 1
+        fechas = [desde + timedelta(days=i) for i in range(dias)]
+    elif todas_fechas:
+        fechas = calendario_observado(todas_fechas)
+    else:
+        fechas = []
+
+    if not fechas or not series:
+        return {
+            "series": [], "min": 0, "max": 1, "medio": 0.5,
+            "ancho": ancho, "alto": alto, "tiene_datos": False,
+            "fecha_min": desde, "fecha_max": hasta,
+            "y_max_px": MARGEN_Y, "y_medio": round(alto / 2, 2),
+            "y_min_px": alto - MARGEN_Y,
+        }
+
+    todos_valores = [
+        float(s["por_fecha"][f])
+        for s in series
+        for f in fechas
+        if s["por_fecha"].get(f) is not None
+    ]
+    auto_min, auto_max = _escala(todos_valores)
+    y_min = auto_min if minimo is None else float(minimo)
+    y_max = auto_max if maximo is None else float(maximo)
+    if y_max <= y_min:
+        y_max = y_min + 1
+
+    util_x = ancho - MARGEN_X * 2
+    util_y = alto - MARGEN_Y * 2
+    posiciones = [f.toordinal() for f in fechas]
+    amplitud = posiciones[-1] - posiciones[0]
+
+    def x_de(i: int) -> float:
+        proporcion = (posiciones[i] - posiciones[0]) / amplitud if amplitud else 0.5
+        return MARGEN_X + util_x * proporcion
+
+    def y_de(v: float) -> float:
+        return MARGEN_Y + util_y * (1 - (float(v) - y_min) / (y_max - y_min))
+
+    salida = []
+    for idx, s in enumerate(series):
+        por_fecha = s["por_fecha"]
+        puntos, segmentos, actual = [], [], []
+        observados = 0
+        for i, fecha in enumerate(fechas):
+            v = por_fecha.get(fecha)
+            if v is None:
+                if len(actual) > 1:
+                    segmentos.append(actual)
+                actual = []
+                continue
+            observados += 1
+            p = {
+                "x": round(x_de(i), 2),
+                "y": round(y_de(v), 2),
+                "valor": v,
+                "es_cero": float(v) == 0.0,
+                "fecha": fecha,
+            }
+            puntos.append(p)
+            actual.append(p)
+        if len(actual) > 1:
+            segmentos.append(actual)
+        salida.append({
+            "nombre": s["nombre"],
+            "clase": f"serie-{idx + 1}",
+            "observados": observados,
+            "segmentos": [" ".join(f"{p['x']},{p['y']}" for p in seg) for seg in segmentos],
+            "puntos": puntos,
+            "solo_puntos": not segmentos,
+        })
+
+    return {
+        "series": salida,
+        "min": round(y_min, 2),
+        "max": round(y_max, 2),
+        "medio": round((y_min + y_max) / 2, 2),
+        "ancho": ancho,
+        "alto": alto,
+        "y_max_px": MARGEN_Y,
+        "y_medio": round(MARGEN_Y + util_y / 2, 2),
+        "y_min_px": round(MARGEN_Y + util_y, 2),
+        "tiene_datos": bool(todos_valores),
+        "fecha_min": fechas[0],
+        "fecha_max": fechas[-1],
+    }
+
+
 def linea(valores: Sequence[Optional[float]], *, ancho: int = ANCHO, alto: int = ALTO,
           minimo: float | None = None, maximo: float | None = None,
           fechas: Sequence[date] | None = None) -> dict:

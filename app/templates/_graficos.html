@@ -152,3 +152,59 @@
     </div>
 </div>
 {% endmacro %}
+
+{% macro comparacion(g, nombre='', unidad='', decimales=none) %}
+{% if g.tiene_datos %}
+{% set et_min = g.fecha_min|fecha_corta if g.fecha_min else '' %}
+{% set et_max = g.fecha_max|fecha_corta if g.fecha_max else '' %}
+{% set titulo_aria = (nombre or 'Comparación de atletas') ~ (' (' ~ unidad ~ ')' if unidad else '') ~ '. Escala común de ' ~ _fmt_eje(g.min, decimales) ~ ' a ' ~ _fmt_eje(g.max, decimales) ~ ('. Período: ' ~ et_min ~ ' a ' ~ et_max if et_min and et_max else '') %}
+<figure class="grafico">
+    <ul class="grafico-leyenda" aria-label="Atletas comparados">
+        {% for s in g.series %}
+        <li class="leyenda-item {{ s.clase }}">
+            <span class="leyenda-muestra" aria-hidden="true"></span>
+            <span>{{ s.nombre }}</span>
+            <span class="tenue">({{ s.observados }})</span>
+        </li>
+        {% endfor %}
+    </ul>
+    <div class="grafico-marco">
+        <div class="grafico-eje-y" aria-hidden="true">
+            <span>{{ _fmt_eje(g.max, decimales) }}</span>
+            <span>{{ _fmt_eje(g.medio, decimales) }}</span>
+            <span>{{ _fmt_eje(g.min, decimales) }}</span>
+        </div>
+        <div class="grafico-lienzo">
+            <svg viewBox="0 0 {{ g.ancho }} {{ g.alto }}" role="img" aria-label="{{ titulo_aria }}">
+                <title>{{ titulo_aria }}</title>
+                <line class="g-reja g-reja-suave" x1="0" y1="{{ g.y_max_px }}" x2="{{ g.ancho }}" y2="{{ g.y_max_px }}"/>
+                <line class="g-reja g-reja-suave" x1="0" y1="{{ g.y_medio }}" x2="{{ g.ancho }}" y2="{{ g.y_medio }}"/>
+                <line class="g-reja" x1="0" y1="{{ g.y_min_px }}" x2="{{ g.ancho }}" y2="{{ g.y_min_px }}"/>
+                {% for s in g.series %}
+                {% for seg in s.segmentos %}
+                <polyline class="g-linea {{ s.clase }}" points="{{ seg }}"/>
+                {% endfor %}
+                {% for p in s.puntos %}
+                <circle class="g-punto {{ s.clase }} {{ 'g-punto-cero' if p.es_cero else '' }}"
+                        cx="{{ p.x }}" cy="{{ p.y }}"
+                        r="{{ (4.0 if s.solo_puntos else 3.2) if p.es_cero else (3.6 if s.solo_puntos else 2.8) }}">
+                    <title>{{ s.nombre }} · {{ p.fecha|fecha }} · {{ _fmt_eje(p.valor, decimales) }}{{ ' ' ~ unidad if unidad else '' }}</title>
+                </circle>
+                {% endfor %}
+                {% endfor %}
+            </svg>
+        </div>
+    </div>
+    <figcaption class="grafico-pie">
+        <span>{{ et_min }}</span>
+        <span class="grafico-pie-centro">de {{ _fmt_eje(g.min, decimales) }} a {{ _fmt_eje(g.max, decimales) }}{% if unidad %} {{ unidad }}{% endif %}</span>
+        <span>{{ et_max }}</span>
+    </figcaption>
+</figure>
+{% else %}
+<div class="vacio vacio-compacto">
+    {{ icono('estadisticas') }}
+    <p>Sin observaciones compatibles para comparar{% if nombre %} en {{ nombre }}{% endif %} durante este período.</p>
+</div>
+{% endif %}
+{% endmacro %}

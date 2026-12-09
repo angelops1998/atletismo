@@ -1,14 +1,14 @@
 {% from "panel/_bienestar_diario.html" import bienestar_diario %}
 {% extends "base.html" %}
 {% from "_iconos.html" import icono %}
-{% from "_componentes.html" import estado_vacio %}
+{% from "_componentes.html" import indicador, estado_vacio %}
 {% block title %}Atletas — {{ club.club_nombre }}{% endblock %}
 
 {% block barra %}
 <header class="barra">
     <div class="barra-izq">
         <h1>Atletas</h1>
-        <div class="sub">{{ filas|length }} {{ 'dados de baja' if ver_bajas else 'activos' }}</div>
+        <div class="sub">{{ filas|length }} de {{ total_universo }} {{ 'dados de baja' if estado == 'bajas' else ('en total' if estado == 'todos' else 'activos') }}</div>
     </div>
     <div class="barra-acciones">
         <a href="/atletas/nuevo" class="btn btn-sm btn-primario">{{ icono('mas') }} Nuevo</a>
@@ -17,52 +17,143 @@
 {% endblock %}
 
 {% block contenido %}
-<form method="get" action="/atletas" class="filtros-fecha filtros-barra" aria-label="Buscar atletas por nombre y fecha">
-    <label for="buscar-atleta">Buscar atleta</label>
-    <input id="buscar-atleta" type="search" name="q" value="{{ busqueda }}" placeholder="Nombre…">
-    <label for="fecha-atletas">Estado del día</label>
-    <input id="fecha-atletas" type="date" name="fecha" value="{{ fecha.isoformat() }}" required>
-    {% if ver_bajas %}<input type="hidden" name="bajas" value="1">{% endif %}
-    <button type="submit" class="btn btn-primario">Aplicar</button>
+<form method="get" action="/atletas" class="card filtros-panel" aria-label="Filtros del padrón de atletas">
+    <div class="card-body">
+        <div class="filtros-grupo">
+            <div class="filtros-grupo-titulo">Filtros del padrón y cuota (estado actual)</div>
+            <div class="filtros-grid">
+                <div class="campo">
+                    <label for="buscar-atleta">Buscar</label>
+                    <input id="buscar-atleta" type="search" name="q" value="{{ busqueda }}" placeholder="Nombre o usuario…">
+                </div>
+                <div class="campo">
+                    <label for="filtro-categoria">Categoría</label>
+                    <select id="filtro-categoria" name="categoria">
+                        <option value="">Todas</option>
+                        <option value="__sin__" {{ 'selected' if categoria == '__sin__' }}>Sin categoría</option>
+                        {% for cat in categorias %}
+                        <option value="{{ cat }}" {{ 'selected' if categoria == cat }}>{{ cat }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="campo">
+                    <label for="filtro-estado">Estado en el club</label>
+                    <select id="filtro-estado" name="estado">
+                        <option value="activos" {{ 'selected' if estado == 'activos' }}>Activos</option>
+                        <option value="bajas" {{ 'selected' if estado == 'bajas' }}>Dados de baja</option>
+                        <option value="todos" {{ 'selected' if estado == 'todos' }}>Todos</option>
+                    </select>
+                </div>
+                <div class="campo">
+                    <label for="filtro-cuota">Cuota (al mes actual)</label>
+                    <select id="filtro-cuota" name="cuota">
+                        <option value="">Todas</option>
+                        <option value="debe" {{ 'selected' if cuota == 'debe' }}>Con deuda</option>
+                        <option value="al_dia" {{ 'selected' if cuota == 'al_dia' }}>Al día</option>
+                        <option value="sin_cuota" {{ 'selected' if cuota == 'sin_cuota' }}>Sin cuota asignada</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+
+        <div class="filtros-grupo">
+            <div class="filtros-grupo-titulo">Filtros del parte diario (solo para la fecha elegida)</div>
+            <div class="filtros-grid">
+                <div class="campo">
+                    <label for="fecha-atletas">Fecha</label>
+                    <input id="fecha-atletas" type="date" name="fecha" value="{{ fecha.isoformat() }}" required>
+                </div>
+                <div class="campo">
+                    <label for="filtro-parte">Estado del parte</label>
+                    <select id="filtro-parte" name="estado_parte">
+                        <option value="">Todos</option>
+                        <option value="cargado" {{ 'selected' if estado_parte == 'cargado' }}>Con parte enviado</option>
+                        <option value="pendiente" {{ 'selected' if estado_parte == 'pendiente' }}>Sin parte (pendiente)</option>
+                        <option value="entreno" {{ 'selected' if estado_parte == 'entreno' }}>Entrenó</option>
+                        <option value="descanso" {{ 'selected' if estado_parte == 'descanso' }}>Descanso (0 UA)</option>
+                        <option value="no_aplica" {{ 'selected' if estado_parte == 'no_aplica' }}>No aplica (baja / alta / futura)</option>
+                    </select>
+                </div>
+                <div class="campo">
+                    <label for="filtro-molestia">Molestias</label>
+                    <select id="filtro-molestia" name="molestia">
+                        <option value="">Todas</option>
+                        <option value="si" {{ 'selected' if molestia == 'si' }}>Con molestia</option>
+                        <option value="no" {{ 'selected' if molestia == 'no' }}>Sin molestia</option>
+                    </select>
+                </div>
+                <div class="campo">
+                    <label for="filtro-sintomas">Síntomas</label>
+                    <select id="filtro-sintomas" name="sintomas">
+                        <option value="">Todos</option>
+                        <option value="si" {{ 'selected' if sintomas == 'si' }}>Con síntomas</option>
+                        <option value="no" {{ 'selected' if sintomas == 'no' }}>Sin síntomas</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+
+        <div class="acciones">
+            <button type="submit" class="btn btn-sm btn-primario">Aplicar filtros</button>
+            {% if filtros_activos %}
+            <a href="/atletas" class="btn btn-sm">Limpiar filtros</a>
+            {% endif %}
+            <a href="/atletas?fecha={{ fecha.isoformat() }}&estado=activos" class="btn btn-sm {{ 'btn-primario' if estado == 'activos' and not filtros_activos }}">Solo activos</a>
+            <a href="/atletas?fecha={{ fecha.isoformat() }}&estado=bajas" class="btn btn-sm {{ 'btn-primario' if estado == 'bajas' }}">Dados de baja</a>
+        </div>
+    </div>
 </form>
 
-<div class="acciones" style="margin-bottom:12px">
-    <a href="/atletas?fecha={{ fecha.isoformat() }}" class="btn btn-sm {{ 'btn-primario' if not ver_bajas }}">Activos</a>
-    <a href="/atletas?bajas=1&fecha={{ fecha.isoformat() }}" class="btn btn-sm {{ 'btn-primario' if ver_bajas }}">Dados de baja</a>
+{% if es_fecha_futura %}
+<div class="aviso aviso-info aviso-separado">
+    <strong>Fecha futura ({{ fecha|fecha_corta }}).</strong> Los atletas activos figuran como «No aplica (fecha futura)» en lugar de pendientes.
 </div>
+{% endif %}
 
 {% if filas %}
 <div class="card">
     <div class="lista">
         {% for f in filas %}
         <a href="/atletas/{{ f.atleta.id }}" class="item item-atleta-diario">
-            <span class="avatar">{{ f.atleta.nombre[0] }}</span>
+            <span class="avatar {{ 'avatar-mal' if (f.parte and (f.parte.hay_molestia or f.parte.sintomas_enfermedad)) else ('avatar-ok' if f.parte else ('avatar-atencion' if f.estado_diario == 'pendiente' else '')) }}">{{ f.atleta.nombre[0] }}</span>
             <div class="item-txt">
-                <div class="item-nombre">{{ f.atleta.nombre }}</div>
+                <div class="item-nombre">
+                    {{ f.atleta.nombre }}
+                    {% if not f.atleta.is_active %}{{ indicador('Dado de baja', '') }}{% endif %}
+                </div>
                 <div class="item-sub">
                     {{ f.atleta.categoria or 'Sin categoría' }}
                     {%- if f.atleta.prueba_principal %} · {{ f.atleta.prueba_principal }}{% endif -%}
+                    {%- if f.alta_desconocida %} · Sin fecha de alta{% elif f.pre_alta %} · Alta: {{ f.atleta.fecha_alta|fecha_corta }}{% endif -%}
                 </div>
                 <div class="item-chips">
                     {% if f.parte %}
-                    <span class="chip chip-ok">Parte enviado · {{ f.parte.fecha|fecha_corta }}</span>
-                    {{ bienestar_diario(f.parte) }}
-                    <span class="chip">{{ 'Entrenó' if f.parte.entreno_hoy else 'No entrenó' }}</span>
-                    {% if f.parte.hay_molestia %}
-                    <span class="chip chip-mal">Molestia · {{ f.parte.molestia_dolor or '—' }}/10 · {{ f.parte.molestia_zona|join(', ') if f.parte.molestia_zona else 'zona no indicada' }}{% if f.parte.molestia_zona_otra %} ({{ f.parte.molestia_zona_otra }}){% endif %}</span>
-                    {% endif %}
-                    {% if f.parte.sintomas_enfermedad %}<span class="chip chip-mal">Síntomas declarados</span>{% endif %}
+                        {{ indicador('Parte enviado · ' ~ (f.parte.fecha|fecha_corta), 'ok') }}
+                        {% if f.pre_alta %}{{ indicador('Anterior al alta', 'info') }}{% endif %}
+                        {{ bienestar_diario(f.parte) }}
+                        {{ indicador('Entrenó' if f.parte.entreno_hoy else 'No entrenó · 0 UA', 'info' if not f.parte.entreno_hoy else '') }}
+                        {% if f.parte.hay_molestia %}
+                        {{ indicador('Molestia · ' ~ (f.parte.molestia_dolor or '—') ~ '/10 · ' ~ (f.parte.molestia_zona|join(', ') if f.parte.molestia_zona else 'zona no indicada') ~ (' (' ~ f.parte.molestia_zona_otra ~ ')' if f.parte.molestia_zona_otra else ''), 'mal') }}
+                        {% endif %}
+                        {% if f.parte.sintomas_enfermedad %}{{ indicador('Síntomas declarados', 'mal') }}{% endif %}
+                    {% elif f.estado_diario == 'futura' %}
+                        {{ indicador('Fecha futura · no aplica', 'info') }}
+                    {% elif f.estado_diario == 'pre_alta' %}
+                        {{ indicador('No aplica (alta ' ~ (f.atleta.fecha_alta|fecha_corta) ~ ')', 'info') }}
+                    {% elif f.estado_diario == 'baja' %}
+                        {{ indicador('Baja · no exigible', '') }}
                     {% else %}
-                    <span class="chip chip-atencion">Sin parte para {{ fecha|fecha_corta }}</span>
-                    {% if f.ultima_fecha %}<span class="chip">Último: {{ f.ultima_fecha|fecha_corta }}</span>{% endif %}
+                        {{ indicador('Sin parte para ' ~ (fecha|fecha_corta), 'atencion') }}
+                        {% if f.ultima_fecha %}{{ indicador('Último: ' ~ (f.ultima_fecha|fecha_corta), '') }}{% else %}{{ indicador('Sin partes previos', '') }}{% endif %}
                     {% endif %}
 
                     {% if f.cuenta.estado == 'debe' %}
-                    <span class="chip chip-mal">{{ f.cuenta.texto }}</span>
+                        {{ indicador(f.cuenta.texto, 'mal') }}
                     {% elif f.cuenta.estado == 'al_dia' %}
-                    <span class="chip chip-ok">Al día</span>
+                        {{ indicador('Al día', 'ok') }}
+                    {% else %}
+                        {{ indicador('Sin cuota', '') }}
                     {% endif %}
-
                 </div>
                 {% if f.parte and f.parte.comentarios %}<div class="item-sub">Comentario: {{ f.parte.comentarios }}</div>{% endif %}
             </div>
@@ -72,7 +163,11 @@
 </div>
 {% else %}
 <div class="card"><div class="card-body">
-    {{ estado_vacio('Ningún atleta coincide con «' ~ busqueda ~ '».' if busqueda else 'Todavía no hay atletas cargados.', 'atletas', accion_texto='Ver todos' if busqueda else 'Dar de alta al primero', accion_href='/atletas?fecha=' ~ fecha.isoformat() if busqueda else '/atletas/nuevo') }}
+    {% if filtros_activos %}
+        {{ estado_vacio('Ningún atleta coincide con los filtros aplicados.', 'atletas', accion_texto='Limpiar filtros', accion_href='/atletas') }}
+    {% else %}
+        {{ estado_vacio('Todavía no hay atletas cargados en este estado.', 'atletas', accion_texto='Dar de alta al primero', accion_href='/atletas/nuevo') }}
+    {% endif %}
 </div></div>
 {% endif %}
 {% endblock %}

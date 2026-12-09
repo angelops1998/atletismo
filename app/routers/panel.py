@@ -1,4 +1,6 @@
 """Las dos pantallas de inicio: la del profesor y la del atleta."""
+from datetime import timedelta
+
 from fastapi import APIRouter, Depends, Request, HTTPException, Query
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.orm import Session
@@ -18,33 +20,52 @@ router = APIRouter(tags=["panel"])
 async def panel(request: Request, db: Session = Depends(get_db)):
     """Resumen docente de la fecha seleccionada."""
     user = get_current_profesor(request, db)
+    hoy_local = hoy()
     try:
         fecha = seguimiento_diario.parsear_fecha_filtro(
-            request.query_params.get("fecha"), "fecha") or hoy()
+            request.query_params.get("fecha"), "fecha") or hoy_local
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
+    es_fecha_futura = fecha > hoy_local
     atletas = seguimiento_diario.seleccionar_atletas(db, fecha_hasta=fecha)
+    atletas_por_id = {a.id: a for a in atletas}
     reportes = seguimiento_diario.reportes_de_fecha(db, fecha, [a.id for a in atletas])
     por_atleta = {r.atleta_id: r for r in reportes}
-    sin_cargar = [a for a in atletas if a.id not in por_atleta]
-    con_alerta = [r for r in reportes if r.hay_molestia or r.sintomas_enfermedad]
+    sin_cargar = [] if es_fecha_futura else [a for a in atletas if a.id not in por_atleta]
+    con_alerta = sorted(
+        (r for r in reportes if r.hay_molestia or r.sintomas_enfermedad),
+        key=lambda r: (
+            not (r.hay_molestia and r.sintomas_enfermedad),
+            -(r.molestia_dolor or 0),
+            not r.hay_molestia,
+            atletas_por_id[r.atleta_id].nombre.lower(),
+        ),
+    )
+    reportes_entreno = [r for r in reportes if r.entreno_hoy]
+    reportes_descanso = [r for r in reportes if not r.entreno_hoy]
     finanzas = cobranza.resumen_club(db)
 
     return templates.TemplateResponse(request, "panel/panel.html", {
         "user": user,
         "fecha": fecha,
+        "hoy_local": hoy_local,
+        "es_fecha_futura": es_fecha_futura,
+        "anterior": fecha - timedelta(days=1),
+        "siguiente": fecha + timedelta(days=1),
         "total_atletas": len(atletas),
         "sin_alta_conocida": sum(a.fecha_alta is None for a in atletas),
         "reportes": reportes,
-        "atletas_por_id": {a.id: a for a in atletas},
+        "reportes_entreno": reportes_entreno,
+        "reportes_descanso": reportes_descanso,
+        "atletas_por_id": atletas_por_id,
         "cargados": len(reportes),
         "sin_cargar": sin_cargar,
         "con_alerta": con_alerta,
         "con_molestias": sum(1 for r in reportes if r.hay_molestia),
         "con_sintomas": sum(1 for r in reportes if r.sintomas_enfermedad),
-        "entrenaron": sum(1 for r in reportes if r.entreno_hoy),
-        "no_entrenaron": sum(1 for r in reportes if not r.entreno_hoy),
+        "entrenaron": len(reportes_entreno),
+        "no_entrenaron": len(reportes_descanso),
         "finanzas": finanzas,
     })
 

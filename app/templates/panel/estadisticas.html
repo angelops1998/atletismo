@@ -1,88 +1,148 @@
 {% extends "base.html" %}
 {% from "_iconos.html" import icono %}
-{% from "_graficos.html" import linea %}
-{% from "_componentes.html" import tabla_responsiva, estado_vacio %}
+{% from "_graficos.html" import linea, comparacion %}
+{% from "_componentes.html" import kpi, indicador, tabla_responsiva, estado_vacio %}
 {% block title %}Estadísticas — {{ club.club_nombre }}{% endblock %}
 
 {% block barra %}
-<header class="barra"><div class="barra-izq"><h1>Estadísticas</h1><div class="sub">Partes diarios · {{ desde|fecha }} – {{ hasta|fecha }}</div></div></header>
+<header class="barra">
+    <div class="barra-izq">
+        <h1>Estadísticas</h1>
+        <div class="sub">Partes diarios · {{ desde|fecha }} – {{ hasta|fecha }}</div>
+    </div>
+</header>
 {% endblock %}
 
 {% block contenido %}
-<form method="get" action="/estadisticas" class="filtros-fecha filtros-barra" aria-label="Filtrar período de estadísticas">
-    <label for="desde">Desde</label><input type="date" id="desde" name="desde" value="{{ desde.isoformat() }}" required>
-    <label for="hasta">Hasta</label><input type="date" id="hasta" name="hasta" value="{{ hasta.isoformat() }}" required>
-    <button class="btn btn-primario" type="submit">Aplicar período</button>
-</form>
-
-<p class="apunte">Período consultado: {{ (hasta - desde).days + 1 }} días calendario. La cobertura usa días calendario hasta hoy, desde el alta conocida de cada atleta del padrón activo actual. El historial de altas y bajas del padrón y el calendario de actividad no están disponibles.</p>
-
-<div class="kpis">
-    <div class="kpi"><div class="valor">{{ resumen.total_reportes }}</div><div class="etiqueta">Partes diarios</div><div class="detalle">en el período</div></div>
-    <div class="kpi"><div class="valor">{{ resumen.atletas_con_reporte }}/{{ resumen.atletas_activos }}</div><div class="etiqueta">Atletas con algún parte</div><div class="detalle">{{ resumen.atletas_sin_reporte }} sin partes en el período</div></div>
-    <div class="kpi"><div class="valor">{{ resumen.cobertura_pct if resumen.cobertura_pct is not none else '—' }}{% if resumen.cobertura_pct is not none %}%{% endif %}</div><div class="etiqueta">Cobertura atleta-día</div><div class="detalle">{% if resumen.atletas_dia_posibles is not none %}{{ resumen.cobertura_registrados }} / {{ resumen.atletas_dia_posibles }} oportunidades{% else %}Denominador desconocido{% endif %}{% if resumen.atletas_sin_denominador %} · {{ resumen.atletas_sin_denominador }} sin denominador{% endif %}</div></div>
-    <div class="kpi {{ 'kpi-mal' if resumen.molestias else '' }}"><div class="valor">{{ resumen.molestias }}</div><div class="etiqueta">Reportes con molestia</div><div class="detalle">declaraciones en el período</div></div>
-    <div class="kpi {{ 'kpi-mal' if resumen.sintomas else '' }}"><div class="valor">{{ resumen.sintomas }}</div><div class="etiqueta">Reportes con síntomas</div><div class="detalle">declaraciones en el período</div></div>
-</div>
-
-<div class="seccion-titulo"><h2>Bienestar histórico promedio · escala 1–10</h2></div>
-<div class="card">{% call tabla_responsiva('Bienestar histórico promedio escala 1 a 10', 'tabla-sticky-primera') %}<table>
-    <thead><tr><th>Indicador</th><th class="num">Promedio</th><th>Distribución de respuestas (valor: cantidad)</th></tr></thead>
-    <tbody>
-        {% for campo, etiqueta in indicadores %}<tr><th>{{ etiqueta }}</th><td class="num mono-num">{{ resumen.promedios[campo] if resumen.promedios[campo] is not none else '—' }}</td><td><div class="item-chips">{% for valor, cantidad in resumen.distribuciones[campo].items() if cantidad %}<span class="chip">{{ valor }}: {{ cantidad }}</span>{% endfor %}</div></td></tr>{% endfor %}
-        <tr><th>Horas de sueño</th><td class="num mono-num">{{ ('%.1f'|format(resumen.promedios.horas_sueno)) if resumen.promedios.horas_sueno is not none else '—' }}</td><td>horas por noche</td></tr>
-    </tbody>
-</table>{% endcall %}</div>
-
-<div class="seccion-titulo"><h2>Bienestar McLean · escala 1–5</h2></div>
-<div class="card">{% call tabla_responsiva('Bienestar McLean promedio escala 1 a 5', 'tabla-sticky-primera') %}<table>
-<thead><tr><th>Indicador</th><th class="num">Promedio</th><th>Distribución de respuestas</th></tr></thead><tbody>
-{% for campo, etiqueta in indicadores_mclean %}<tr><th>{{ etiqueta }}</th><td class="num">{{ resumen.promedios_mclean[campo] if resumen.promedios_mclean[campo] is not none else '—' }}</td><td>{% for valor, cantidad in resumen.distribuciones_mclean[campo].items() if cantidad %}<span class="chip">{{ valor }}: {{ cantidad }}</span>{% endfor %}</td></tr>{% endfor %}
-<tr><th>Suma promedio (5–25)</th><td class="num">{{ resumen.promedios_mclean.suma if resumen.promedios_mclean.suma is not none else '—' }}</td><td></td></tr>
-<tr><th>Promedio de respuestas (1–5)</th><td class="num">{{ resumen.promedios_mclean.promedio if resumen.promedios_mclean.promedio is not none else '—' }}</td><td></td></tr>
-</tbody></table>{% endcall %}</div>
-
-{% with cargas=resumen.cargas, mostrar_mediciones=true %}{% include "panel/_carga_interna.html" %}{% endwith %}
-
-<div class="seccion-titulo"><h2>Tendencias por fecha con reportes</h2></div>
-{% if tendencias %}
-<div class="split">
-    {% for campo, etiqueta in campos_grafico.items() %}
-    {% set unidad_campo = 'h' if campo == 'horas_sueno' else ('pts' if campo == 'mclean_suma' else '') %}
-    <div class="card"><div class="card-head"><h3>{{ etiqueta }}</h3><span class="tenue">{{ 'horas' if campo == 'horas_sueno' else ('escala 5–25' if campo == 'mclean_suma' else ('escala 1–5' if campo.startswith('mclean_') else 'escala 1–10')) }}</span></div><div class="card-body">{{ linea(graficos[campo], rango=true, nombre=etiqueta, unidad=unidad_campo) }}<p class="apunte">Cada punto corresponde a una fecha con partes; las fechas sin partes interrumpen la línea. La distancia horizontal representa días calendario.</p></div></div>
+<div class="filtros-presets" aria-label="Períodos rápidos">
+    {% for d in (7, 30, 90) %}
+    <a href="/estadisticas?dias={{ d }}{% if categoria %}&categoria={{ categoria|urlencode }}{% endif %}{% if atleta_id %}&atleta_id={{ atleta_id }}{% endif %}{% for cid in comparar_ids %}&comparar={{ cid }}{% endfor %}"
+       class="btn btn-sm {{ 'btn-primario' if dias_activos == d }}"{% if dias_activos == d %} aria-current="page"{% endif %}>{{ d }} días</a>
     {% endfor %}
 </div>
-{% else %}<div class="card"><div class="card-body">{{ estado_vacio('No hay partes diarios en este período.', 'estadisticas', compacto=true) }}</div></div>{% endif %}
 
-<div class="split">
-    <div class="card"><div class="card-head"><h3>Actividad reportada</h3></div><div class="card-body">
-        <p><strong>{{ resumen.entrenaron }}</strong> partes indican entrenamiento · <strong>{{ resumen.no_entrenaron }}</strong> indican que no entrenaron.</p>
-        <p><strong>{{ resumen.sesiones.cantidad }}</strong> sesiones individuales en partes marcados como entrenamiento.</p>
-        {% for tipo, etiqueta in [('no_especificada', 'Duración no especificada'), ('trabajo_principal', 'Trabajo principal')] %}
-        {% set grupo = resumen.sesiones.por_tipo[tipo] %}
-        {% if grupo.cantidad %}<p>{{ etiqueta }}: {{ grupo.cantidad }} sesiones · {{ grupo.minutos }} minutos · RPE promedio {{ '%.1f'|format(grupo.rpe_promedio) }} · carga almacenada total {{ grupo.carga }}.</p>{% endif %}
-        {% endfor %}
-        {% if resumen.sesiones_descanso.cantidad %}
-        <p><strong>{{ resumen.sesiones_descanso.cantidad }}</strong> sesiones históricas conservadas en partes marcados como descanso; no se incluyen en los totales de entrenamiento.</p>
-        {% for tipo, etiqueta in [('no_especificada', 'Duración no especificada'), ('trabajo_principal', 'Trabajo principal')] %}
-        {% set grupo = resumen.sesiones_descanso.por_tipo[tipo] %}
-        {% if grupo.cantidad %}<p>Descanso · {{ etiqueta }}: {{ grupo.cantidad }} sesiones · {{ grupo.minutos }} minutos · carga almacenada total {{ grupo.carga }}.</p>{% endif %}
-        {% endfor %}
-        {% endif %}
-        <p class="apunte">Los minutos y cargas se agrupan por tipo de duración; se usa la carga almacenada.</p>
-        <p><strong>RPE diario (1–10)</strong>: {{ resumen.rpe_diario_promedio if resumen.rpe_diario_promedio is not none else 'No registrado' }} · promedio de {{ resumen.rpe_diario_registrados }} partes con RPE · {{ resumen.rpe_diario_sin_registro }} entrenamientos sin RPE registrado.</p>
-        <p><strong>Tipos de entrenamiento diarios</strong></p>
-        <div class="item-chips">{% for tipo, etiqueta in [('aerobico', 'Aeróbico'), ('lactico', 'Láctico'), ('velocidad', 'Velocidad'), ('fuerza', 'Fuerza')] %}<span class="chip">{{ etiqueta }} · {{ resumen.tipos_diarios.get(tipo, 0) }}</span>{% endfor %}</div>
-        <p><strong>Sesiones realizadas por tipo (históricas)</strong></p>
-        <div class="item-chips">{% for tipo, etiqueta in [('aerobico', 'Aeróbico'), ('lactico', 'Láctico'), ('velocidad', 'Velocidad'), ('fuerza', 'Fuerza')] %}<span class="chip">{{ etiqueta }} · {{ resumen.sesiones.tipos_realizados.get(tipo, 0) }}</span>{% endfor %}</div>
-        <p class="apunte">Los tipos históricos de sesión se conservan en el total de sesiones.</p>
-        <p><strong>Estructuras principales planificadas</strong></p>
-        {% if resumen.tipos %}<div class="item-chips">{% for tipo, cantidad in resumen.tipos %}<span class="chip">{{ 'Aeróbico' if tipo == 'aerobico' else 'Velocidad' }} · {{ cantidad }}</span>{% endfor %}</div>
-        {% else %}<p class="tenue">No hay estructuras principales guardadas en este período.</p>{% endif %}
-    </div></div>
+<form method="get" action="/estadisticas" class="card filtros-panel" aria-label="Filtrar período, categoría, atleta y comparación">
+    <div class="card-body">
+        <div class="filtros-grid">
+            <div class="campo">
+                <label for="desde">Desde</label>
+                <input type="date" id="desde" name="desde" value="{{ desde.isoformat() }}" required>
+            </div>
+            <div class="campo">
+                <label for="hasta">Hasta</label>
+                <input type="date" id="hasta" name="hasta" value="{{ hasta.isoformat() }}" required>
+            </div>
+            <div class="campo">
+                <label for="est-categoria">Categoría</label>
+                <select id="est-categoria" name="categoria">
+                    <option value="">Todas</option>
+                    <option value="__sin__" {{ 'selected' if categoria == '__sin__' }}>Sin categoría</option>
+                    {% for cat in categorias %}
+                    <option value="{{ cat }}" {{ 'selected' if categoria == cat }}>{{ cat }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="campo">
+                <label for="est-atleta">Atleta individual</label>
+                <select id="est-atleta" name="atleta_id">
+                    <option value="">Todo el grupo filtrado</option>
+                    {% for a in todos_atletas %}
+                    <option value="{{ a.id }}" {{ 'selected' if atleta_id == a.id }}>{{ a.nombre }}{% if a.categoria %} · {{ a.categoria }}{% endif %}</option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+
+        <details class="comparar-selector" {% if comparar_ids %}open{% endif %}>
+            <summary>Comparar atletas (hasta 4) · {{ comparar_ids|length }} seleccionados</summary>
+            <div class="comparar-checks">
+                {% for a in todos_atletas %}
+                <label class="check-chip">
+                    <input type="checkbox" name="comparar" value="{{ a.id }}" {{ 'checked' if a.id in comparar_ids }}>
+                    <span>{{ a.nombre }}{% if a.categoria %} ({{ a.categoria }}){% endif %}</span>
+                </label>
+                {% endfor %}
+            </div>
+        </details>
+
+        <div class="acciones">
+            <button class="btn btn-sm btn-primario" type="submit">Aplicar período</button>
+            <a class="btn btn-sm" href="/estadisticas">Restablecer</a>
+        </div>
+    </div>
+</form>
+
+{% if error_comparacion %}
+<div class="aviso aviso-atencion aviso-separado">{{ error_comparacion }}</div>
+{% endif %}
+
+{% if es_rango_futuro %}
+<div class="aviso aviso-info aviso-separado">
+    El rango incluye fechas posteriores a hoy ({{ hoy_local|fecha_corta }}). La cobertura nominal corta en hoy y los días futuros no cuentan como pendientes.
+</div>
+{% endif %}
+
+<div class="aviso aviso-info aviso-separado">
+    <strong>Alcance de los indicadores ({{ (hasta - desde).days + 1 }} días calendario):</strong>
+    la cobertura usa días calendario hasta hoy desde el alta conocida de cada atleta del padrón activo actual; no reconstruye bajas pasadas ni calendario real de entrenamientos.
+    <strong>Cero (0 UA)</strong> corresponde a descanso declarado; <strong>ausente</strong> indica día sin parte (corta la línea); <strong>desconocido</strong> refiere a falta de fecha de alta o entrenamiento sin RPE/duración; <strong>no aplicable</strong> excluye días previos al alta o fechas futuras del denominador.
 </div>
 
-<div class="split">
+<div class="seccion-titulo"><h2>Resumen del grupo</h2></div>
+<div class="kpis">
+    {{ kpi(resumen.total_reportes, 'Partes diarios', 'en el período') }}
+    {{ kpi(resumen.atletas_con_reporte ~ '/' ~ resumen.atletas_activos, 'Atletas con algún parte', resumen.atletas_sin_reporte ~ ' sin partes en el período') }}
+    <div class="kpi"><div class="valor">{{ resumen.cobertura_pct if resumen.cobertura_pct is not none else '—' }}{% if resumen.cobertura_pct is not none %}%{% endif %}</div><div class="etiqueta">Cobertura atleta-día</div><div class="detalle">{% if resumen.atletas_dia_posibles is not none %}{{ resumen.cobertura_registrados }} / {{ resumen.atletas_dia_posibles }} oportunidades{% else %}Denominador desconocido{% endif %}{% if resumen.atletas_sin_denominador %} · {{ resumen.atletas_sin_denominador }} sin denominador{% endif %}</div></div>
+    {{ kpi((resumen.cargas.registrada ~ ' UA') if resumen.cargas.registrada is not none else 'Sin mediciones', 'Carga registrada', resumen.cargas.medidos ~ '/' ~ resumen.cargas.registros|length ~ ' partes medidos', tono='tartan') }}
+    {{ kpi(resumen.rpe_diario_promedio if resumen.rpe_diario_promedio is not none else '—', 'RPE diario medio', resumen.rpe_diario_registrados ~ ' entrenamientos con RPE') }}
+    {{ kpi(resumen.molestias, 'Reportes con molestia', 'declaraciones en el período', tono='mal' if resumen.molestias else '') }}
+    {{ kpi(resumen.sintomas, 'Reportes con síntomas', 'declaraciones en el período', tono='mal' if resumen.sintomas else '') }}
+</div>
+
+<div class="split" style="margin-top:14px">
+    <div class="card">
+        <div class="card-head"><h3>Bienestar McLean · escala 1–5</h3></div>
+        {% call tabla_responsiva('Bienestar McLean promedio escala 1 a 5', 'tabla-sticky-primera') %}<table>
+            <thead><tr><th>Indicador</th><th class="num">Promedio</th><th>Distribución de respuestas</th></tr></thead>
+            <tbody>
+                {% for campo, etiqueta in indicadores_mclean %}<tr><th>{{ etiqueta }}</th><td class="num mono-num">{{ resumen.promedios_mclean[campo] if resumen.promedios_mclean[campo] is not none else '—' }}</td><td><div class="item-chips">{% for valor, cantidad in resumen.distribuciones_mclean[campo].items() if cantidad %}<span class="chip">{{ valor }}: {{ cantidad }}</span>{% endfor %}</div></td></tr>{% endfor %}
+                <tr><th>Suma promedio (5–25)</th><td class="num mono-num">{{ resumen.promedios_mclean.suma if resumen.promedios_mclean.suma is not none else '—' }}</td><td></td></tr>
+                <tr><th>Promedio de respuestas (1–5)</th><td class="num mono-num">{{ resumen.promedios_mclean.promedio if resumen.promedios_mclean.promedio is not none else '—' }}</td><td></td></tr>
+            </tbody>
+        </table>{% endcall %}
+    </div>
+
+    <div class="card">
+        <div class="card-head"><h3>Actividad reportada</h3></div>
+        <div class="card-body">
+            <p><strong>{{ resumen.entrenaron }}</strong> partes indican entrenamiento · <strong>{{ resumen.no_entrenaron }}</strong> indican que no entrenaron.</p>
+            <p><strong>{{ resumen.sesiones.cantidad }}</strong> sesiones individuales en partes marcados como entrenamiento.</p>
+            {% for tipo, etiqueta in [('no_especificada', 'Duración no especificada'), ('trabajo_principal', 'Trabajo principal')] %}
+            {% set grupo = resumen.sesiones.por_tipo[tipo] %}
+            {% if grupo.cantidad %}<p>{{ etiqueta }}: {{ grupo.cantidad }} sesiones · {{ grupo.minutos }} minutos · RPE promedio {{ '%.1f'|format(grupo.rpe_promedio) }} · carga almacenada total {{ grupo.carga }}.</p>{% endif %}
+            {% endfor %}
+            {% if resumen.sesiones_descanso.cantidad %}
+            <p><strong>{{ resumen.sesiones_descanso.cantidad }}</strong> sesiones históricas conservadas en partes marcados como descanso; no se incluyen en los totales de entrenamiento.</p>
+            {% for tipo, etiqueta in [('no_especificada', 'Duración no especificada'), ('trabajo_principal', 'Trabajo principal')] %}
+            {% set grupo = resumen.sesiones_descanso.por_tipo[tipo] %}
+            {% if grupo.cantidad %}<p>Descanso · {{ etiqueta }}: {{ grupo.cantidad }} sesiones · {{ grupo.minutos }} minutos · carga almacenada total {{ grupo.carga }}.</p>{% endif %}
+            {% endfor %}
+            {% endif %}
+            <p class="apunte">Los minutos y cargas se agrupan por tipo de duración; se usa la carga almacenada.</p>
+            <p><strong>RPE diario (1–10)</strong>: {{ resumen.rpe_diario_promedio if resumen.rpe_diario_promedio is not none else 'No registrado' }} · promedio de {{ resumen.rpe_diario_registrados }} partes con RPE · {{ resumen.rpe_diario_sin_registro }} entrenamientos sin RPE registrado.</p>
+            <p><strong>Tipos de entrenamiento diarios</strong></p>
+            <div class="item-chips">{% for tipo, etiqueta in [('aerobico', 'Aeróbico'), ('lactico', 'Láctico'), ('velocidad', 'Velocidad'), ('fuerza', 'Fuerza')] %}<span class="chip">{{ etiqueta }} · {{ resumen.tipos_diarios.get(tipo, 0) }}</span>{% endfor %}</div>
+            <p><strong>Sesiones realizadas por tipo (históricas)</strong></p>
+            <div class="item-chips">{% for tipo, etiqueta in [('aerobico', 'Aeróbico'), ('lactico', 'Láctico'), ('velocidad', 'Velocidad'), ('fuerza', 'Fuerza')] %}<span class="chip">{{ etiqueta }} · {{ resumen.sesiones.tipos_realizados.get(tipo, 0) }}</span>{% endfor %}</div>
+            <p class="apunte">Los tipos históricos de sesión se conservan en el total de sesiones.</p>
+            <p><strong>Estructuras principales planificadas</strong></p>
+            {% if resumen.tipos %}<div class="item-chips">{% for tipo, cantidad in resumen.tipos %}<span class="chip">{{ 'Aeróbico' if tipo == 'aerobico' else 'Velocidad' }} · {{ cantidad }}</span>{% endfor %}</div>
+            {% else %}<p class="tenue">No hay estructuras principales guardadas en este período.</p>{% endif %}
+        </div>
+    </div>
+</div>
+
+<div class="split" style="margin-top:12px">
     <div class="card"><div class="card-head"><h3>Zonas de molestia declaradas</h3></div><div class="card-body">
         {% if resumen.zonas %}<div class="item-chips">{% for zona, cantidad in resumen.zonas %}<span class="chip chip-atencion">{{ zona }} · {{ cantidad }}</span>{% endfor %}</div>
         {% else %}<p class="tenue">No se declararon molestias en el período.</p>{% endif %}
@@ -90,34 +150,222 @@
     <div class="card"><div class="card-head"><h3>Lectura de estos datos</h3></div><div class="card-body"><p>Son respuestas informadas por los atletas para seguimiento del entrenamiento. No constituyen una evaluación médica ni un diagnóstico.</p></div></div>
 </div>
 
-<div class="seccion-titulo"><h2>Atleta por atleta</h2></div>
-<div class="card">{% call tabla_responsiva('Estadísticas atleta por atleta', 'tabla-sticky-primera') %}<table>
-    <thead><tr><th>Atleta</th><th class="num">Partes</th><th>Cobertura desde el alta</th><th>RPE diario medio</th><th>Carga registrada (UA)</th><th>Carga total (UA)</th><th class="num">Sueño 1–10</th><th class="num">Fatiga 1–10</th><th class="num">Dolor 1–10</th><th class="num">Estrés 1–10</th><th class="num">Ánimo 1–10</th><th class="num">Sueño McLean 1–5</th><th class="num">Fatiga McLean 1–5</th><th class="num">Dolor McLean 1–5</th><th class="num">Estrés McLean 1–5</th><th class="num">Ánimo McLean 1–5</th><th class="num">Suma McLean 5–25</th><th class="num">Promedio McLean 1–5</th><th class="num">Horas sueño</th><th>Entrenó / no</th><th>Molestias</th><th>Síntomas</th><th class="num">Sesiones en entrenamiento</th><th class="num">Sesiones conservadas en descanso</th><th class="num">Minutos no especificados</th><th class="num">Carga guardada no especificada</th><th class="num">Minutos trabajo principal</th><th class="num">Carga guardada trabajo principal</th></tr></thead>
-    <tbody>
-    {% for f in resumen.filas_atletas %}<tr>
-        <td class="nombre-celda"><a href="/atletas/{{ f.atleta.id }}?desde={{ desde.isoformat() }}&hasta={{ hasta.isoformat() }}">{{ f.atleta.nombre }}</a></td>
-        <td class="num">{{ f.reportes }}</td>
-        <td class="num">{% if f.cobertura.esperados is not none %}{{ f.cobertura.registrados }}/{{ f.cobertura.esperados }}{% else %}Desconocida{% endif %}</td>
-        <td class="num">{{ f.rpe_diario_promedio if f.rpe_diario_promedio is not none else '—' }}</td>
-        <td class="num">{% if f.carga_registrada is not none %}{{ f.carga_registrada }}{% else %}—{% endif %} · {{ f.carga_medidos }}/{{ f.reportes }} partes medidos</td>
-        <td class="num">{{ f.carga_total if f.carga_total is not none else 'Incompleta' }}</td>
-        <td class="num">{{ f.promedios.sueno_calidad if f.promedios.sueno_calidad is not none else '—' }}</td>
-        <td class="num">{{ f.promedios.fatiga if f.promedios.fatiga is not none else '—' }}</td>
-        <td class="num">{{ f.promedios.dolor_muscular if f.promedios.dolor_muscular is not none else '—' }}</td>
-        <td class="num">{{ f.promedios.estres if f.promedios.estres is not none else '—' }}</td>
-        <td class="num">{{ f.promedios.animo if f.promedios.animo is not none else '—' }}</td>
-        {% for campo, etiqueta in indicadores_mclean %}<td class="num">{{ f.promedios_mclean[campo] if f.promedios_mclean[campo] is not none else '—' }}</td>{% endfor %}
-        <td class="num">{{ f.mclean_suma if f.mclean_suma is not none else '—' }}</td><td class="num">{{ f.mclean_promedio if f.mclean_promedio is not none else '—' }}</td>
-        <td class="num">{{ ('%.1f'|format(f.horas_sueno)) if f.horas_sueno is not none else '—' }}</td>
-        <td>{{ f.entreno }} / {{ f.no_entreno }}</td><td>{{ f.molestias }}</td><td>{{ f.sintomas }}</td>
-        <td class="num">{{ f.sesiones }}</td><td class="num">{{ f.sesiones_descanso }}</td><td class="num">{{ f.sesiones_por_tipo.no_especificada.minutos }}</td><td class="num">{{ f.sesiones_por_tipo.no_especificada.carga }}</td><td class="num">{{ f.sesiones_por_tipo.trabajo_principal.minutos }}</td><td class="num">{{ f.sesiones_por_tipo.trabajo_principal.carga }}</td>
-    </tr>{% endfor %}
-    </tbody>
-</table>{% endcall %}</div>
+<details class="card" style="margin-top:12px">
+    <summary class="card-head resumen-diario"><h3>Bienestar histórico promedio · escala 1–10</h3><span class="tenue">Escala histórica separada</span></summary>
+    {% call tabla_responsiva('Bienestar histórico promedio escala 1 a 10', 'tabla-sticky-primera') %}<table>
+        <thead><tr><th>Indicador</th><th class="num">Promedio</th><th>Distribución de respuestas (valor: cantidad)</th></tr></thead>
+        <tbody>
+            {% for campo, etiqueta in indicadores %}<tr><th>{{ etiqueta }}</th><td class="num mono-num">{{ resumen.promedios[campo] if resumen.promedios[campo] is not none else '—' }}</td><td><div class="item-chips">{% for valor, cantidad in resumen.distribuciones[campo].items() if cantidad %}<span class="chip">{{ valor }}: {{ cantidad }}</span>{% endfor %}</div></td></tr>{% endfor %}
+            <tr><th>Horas de sueño</th><td class="num mono-num">{{ ('%.1f'|format(resumen.promedios.horas_sueno)) if resumen.promedios.horas_sueno is not none else '—' }}</td><td>horas por noche</td></tr>
+        </tbody>
+    </table>{% endcall %}
+</details>
+
+{% if comparar_atletas %}
+<div class="seccion-titulo" id="sec-comparacion">
+    <h2>Comparación de atletas ({{ comparar_atletas|length }}/4)</h2>
+    <span class="tenue">{{ desde|fecha_corta }} – {{ hasta|fecha_corta }}</span>
+</div>
+<p class="apunte" style="margin-bottom:10px">Período, escala, unidad y eje temporal comunes. Las versiones McLean (1–5 / 5–25) y el histórico diario (1–10) nunca se mezclan.</p>
+
+<div class="card" style="margin-bottom:12px">
+    {% call tabla_responsiva('Comparación de atletas seleccionados', 'tabla-sticky-primera') %}<table>
+        <thead><tr><th>Atleta</th><th class="num">Cobertura</th><th class="num">Suma McLean (5–25)</th><th class="num">Prom. McLean (1–5)</th><th class="num">Sueño (h)</th><th class="num">RPE medio</th><th class="num">Carga registrada</th><th class="num">Carga total</th><th>Entrenó / Descanso</th><th class="num">Molestias / Síntomas</th></tr></thead>
+        <tbody>
+        {% for f in comparacion_resumen.filas_atletas %}
+        <tr>
+            <td class="nombre-celda"><a href="/atletas/{{ f.atleta.id }}?desde={{ desde.isoformat() }}&hasta={{ hasta.isoformat() }}">{{ f.atleta.nombre }}</a></td>
+            <td class="num mono-num">{% if f.cobertura.esperados is not none %}{{ f.cobertura.registrados }}/{{ f.cobertura.esperados }}{% if f.cobertura.porcentaje is not none %} ({{ f.cobertura.porcentaje }}%){% endif %}{% else %}Desconocida{% endif %}</td>
+            <td class="num mono-num">{{ f.mclean_suma if f.mclean_suma is not none else '—' }}</td>
+            <td class="num mono-num">{{ f.mclean_promedio if f.mclean_promedio is not none else '—' }}</td>
+            <td class="num mono-num">{{ ('%.1f'|format(f.horas_sueno)) if f.horas_sueno is not none else '—' }}</td>
+            <td class="num mono-num">{{ f.rpe_diario_promedio if f.rpe_diario_promedio is not none else '—' }}</td>
+            <td class="num mono-num">{{ (f.carga_registrada ~ ' UA') if f.carga_registrada is not none else '—' }}</td>
+            <td class="num mono-num">{{ (f.carga_total ~ ' UA') if f.carga_total is not none else 'Incompleta' }}</td>
+            <td>{{ f.entreno }} / {{ f.no_entreno }}</td>
+            <td class="num mono-num">{{ f.molestias }} / {{ f.sintomas }}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>{% endcall %}
+</div>
+
+<div class="split">
+    <div class="card"><div class="card-head"><h3>Comparación · Suma McLean</h3><span class="tenue">escala 5–25 pts</span></div>
+        <div class="card-body">{{ comparacion(comparacion_series.graficos.mclean_suma, nombre='Comparación Suma McLean', unidad='pts') }}</div>
+    </div>
+    <div class="card"><div class="card-head"><h3>Comparación · Horas de sueño</h3><span class="tenue">horas por noche</span></div>
+        <div class="card-body">{{ comparacion(comparacion_series.graficos.horas_sueno, nombre='Comparación Horas de sueño', unidad='h') }}</div>
+    </div>
+    <div class="card"><div class="card-head"><h3>Comparación · Carga diaria (UA)</h3><span class="tenue">RPE × minutos · descanso = 0 UA</span></div>
+        <div class="card-body">{{ comparacion(comparacion_series.graficos.carga, nombre='Comparación Carga diaria', unidad='UA') }}</div>
+    </div>
+    {% if comparacion_series.tiene_historico %}
+    <div class="card"><div class="card-head"><h3>Comparación · Sueño histórico (separado)</h3><span class="tenue">escala 1–10</span></div>
+        <div class="card-body">{{ comparacion(comparacion_series.graficos.historico_sueno, nombre='Comparación Sueño histórico 1–10', unidad='pts') }}</div>
+    </div>
+    {% endif %}
+</div>
+{% endif %}
+
+<div class="seccion-titulo"><h2>Tendencias por fecha con reportes</h2></div>
+{% with cargas=resumen.cargas, mostrar_mediciones=false %}{% include "panel/_carga_interna.html" %}{% endwith %}
+
+{% if tendencias %}
+<div class="split" style="margin-top:12px">
+    {% for campo in ('mclean_suma', 'mclean_promedio', 'horas_sueno') %}
+    {% set etiqueta = campos_grafico[campo] %}
+    {% set unidad_campo = 'h' if campo == 'horas_sueno' else 'pts' %}
+    <div class="card"><div class="card-head"><h3>{{ etiqueta }}</h3><span class="tenue">{{ 'horas' if campo == 'horas_sueno' else ('escala 5–25' if campo == 'mclean_suma' else 'escala 1–5') }}</span></div><div class="card-body">{{ linea(graficos[campo], rango=true, nombre=etiqueta, unidad=unidad_campo) }}<p class="apunte">Cada punto corresponde a una fecha con partes; las fechas sin partes interrumpen la línea. La distancia horizontal representa días calendario.</p></div></div>
+    {% endfor %}
+</div>
+
+<details class="card" style="margin-top:12px">
+    <summary class="card-head resumen-diario"><h3>Desglose de tendencias por ítem (McLean 1–5 y escala histórica 1–10)</h3><span class="tenue">Ver indicadores</span></summary>
+    <div class="card-body">
+        <div class="split">
+            {% for campo, etiqueta in campos_grafico.items() if campo not in ('mclean_suma', 'mclean_promedio', 'horas_sueno') %}
+            <div class="card"><div class="card-head"><h3>{{ etiqueta }}</h3><span class="tenue">{{ 'escala 1–5' if campo.startswith('mclean_') else 'escala 1–10' }}</span></div><div class="card-body">{{ linea(graficos[campo], rango=true, nombre=etiqueta) }}</div></div>
+            {% endfor %}
+        </div>
+    </div>
+</details>
+{% else %}<div class="card" style="margin-top:12px"><div class="card-body">{{ estado_vacio('No hay partes diarios en este período.', 'estadisticas', compacto=true) }}</div></div>{% endif %}
+
+<div class="seccion-titulo"><h2>Datos detallados · Atleta por atleta</h2></div>
+
+<div class="card">
+    <div class="card-head"><h3>Cobertura, actividad e incidencias</h3><span class="tenue">{{ resumen.filas_atletas|length }} atletas</span></div>
+    {% call tabla_responsiva('Cobertura, actividad e incidencias por atleta', 'tabla-sticky-primera') %}<table>
+        <thead><tr><th>Atleta</th><th class="num">Partes</th><th>Cobertura desde el alta</th><th class="num">Horas sueño</th><th>Entrenó / no</th><th class="num">Molestias</th><th class="num">Síntomas</th></tr></thead>
+        <tbody>
+        {% for f in resumen.filas_atletas %}<tr>
+            <td class="nombre-celda"><a href="/atletas/{{ f.atleta.id }}?desde={{ desde.isoformat() }}&hasta={{ hasta.isoformat() }}">{{ f.atleta.nombre }}</a></td>
+            <td class="num mono-num">{{ f.reportes }}</td>
+            <td class="num mono-num">{% if f.cobertura.esperados is not none %}{{ f.cobertura.registrados }}/{{ f.cobertura.esperados }}{% else %}Desconocida{% endif %}</td>
+            <td class="num mono-num">{{ ('%.1f'|format(f.horas_sueno)) if f.horas_sueno is not none else '—' }}</td>
+            <td>{{ f.entreno }} / {{ f.no_entreno }}</td>
+            <td class="num mono-num">{{ f.molestias }}</td>
+            <td class="num mono-num">{{ f.sintomas }}</td>
+        </tr>{% endfor %}
+        </tbody>
+    </table>{% endcall %}
+</div>
+
+<div class="card">
+    <div class="card-head"><h3>Bienestar McLean por atleta</h3><span class="tenue">escala 1–5 · suma 5–25</span></div>
+    {% call tabla_responsiva('Bienestar McLean por atleta', 'tabla-sticky-primera') %}<table>
+        <thead><tr><th>Atleta</th><th class="num">Sueño McLean 1–5</th><th class="num">Fatiga McLean 1–5</th><th class="num">Dolor McLean 1–5</th><th class="num">Estrés McLean 1–5</th><th class="num">Ánimo McLean 1–5</th><th class="num">Suma McLean 5–25</th><th class="num">Promedio McLean 1–5</th></tr></thead>
+        <tbody>
+        {% for f in resumen.filas_atletas %}<tr>
+            <td class="nombre-celda"><a href="/atletas/{{ f.atleta.id }}?desde={{ desde.isoformat() }}&hasta={{ hasta.isoformat() }}">{{ f.atleta.nombre }}</a></td>
+            {% for campo, etiqueta in indicadores_mclean %}<td class="num mono-num">{{ f.promedios_mclean[campo] if f.promedios_mclean[campo] is not none else '—' }}</td>{% endfor %}
+            <td class="num mono-num">{{ f.mclean_suma if f.mclean_suma is not none else '—' }}</td>
+            <td class="num mono-num">{{ f.mclean_promedio if f.mclean_promedio is not none else '—' }}</td>
+        </tr>{% endfor %}
+        </tbody>
+    </table>{% endcall %}
+</div>
+
+<div class="card">
+    <div class="card-head"><h3>Carga diaria (UA) y RPE por atleta</h3><span class="tenue">registrada vs. total completo</span></div>
+    {% call tabla_responsiva('Carga diaria y RPE por atleta', 'tabla-sticky-primera') %}<table>
+        <thead><tr><th>Atleta</th><th class="num">RPE diario medio</th><th class="num">Carga registrada (UA)</th><th class="num">Partes medidos</th><th class="num">Carga total (UA)</th></tr></thead>
+        <tbody>
+        {% for f in resumen.filas_atletas %}<tr>
+            <td class="nombre-celda"><a href="/atletas/{{ f.atleta.id }}?desde={{ desde.isoformat() }}&hasta={{ hasta.isoformat() }}">{{ f.atleta.nombre }}</a></td>
+            <td class="num mono-num">{{ f.rpe_diario_promedio if f.rpe_diario_promedio is not none else '—' }}</td>
+            <td class="num mono-num">{% if f.carga_registrada is not none %}{{ f.carga_registrada }}{% else %}—{% endif %}</td>
+            <td class="num mono-num">{{ f.carga_medidos }}/{{ f.reportes }}</td>
+            <td class="num mono-num">{{ f.carga_total if f.carga_total is not none else 'Incompleta' }}</td>
+        </tr>{% endfor %}
+        </tbody>
+    </table>{% endcall %}
+</div>
+
+<details class="card">
+    <summary class="card-head resumen-diario"><h3>Datos históricos por atleta (escala 1–10 y sesiones históricas)</h3><span class="tenue">Separados de McLean y UA diaria</span></summary>
+    <div class="card-body">
+        {% call tabla_responsiva('Escala histórica 1 a 10 por atleta', 'tabla-sticky-primera') %}<table>
+            <thead><tr><th>Atleta</th><th class="num">Sueño 1–10</th><th class="num">Fatiga 1–10</th><th class="num">Dolor 1–10</th><th class="num">Estrés 1–10</th><th class="num">Ánimo 1–10</th></tr></thead>
+            <tbody>
+            {% for f in resumen.filas_atletas %}<tr>
+                <td class="nombre-celda">{{ f.atleta.nombre }}</td>
+                <td class="num mono-num">{{ f.promedios.sueno_calidad if f.promedios.sueno_calidad is not none else '—' }}</td>
+                <td class="num mono-num">{{ f.promedios.fatiga if f.promedios.fatiga is not none else '—' }}</td>
+                <td class="num mono-num">{{ f.promedios.dolor_muscular if f.promedios.dolor_muscular is not none else '—' }}</td>
+                <td class="num mono-num">{{ f.promedios.estres if f.promedios.estres is not none else '—' }}</td>
+                <td class="num mono-num">{{ f.promedios.animo if f.promedios.animo is not none else '—' }}</td>
+            </tr>{% endfor %}
+            </tbody>
+        </table>{% endcall %}
+
+        {% call tabla_responsiva('Sesiones individuales históricas por atleta', 'tabla-sticky-primera') %}<table>
+            <thead><tr><th>Atleta</th><th class="num">Sesiones en entrenamiento</th><th class="num">Sesiones conservadas en descanso</th><th class="num">Minutos no especificados</th><th class="num">Carga guardada no especificada</th><th class="num">Minutos trabajo principal</th><th class="num">Carga guardada trabajo principal</th></tr></thead>
+            <tbody>
+            {% for f in resumen.filas_atletas %}<tr>
+                <td class="nombre-celda">{{ f.atleta.nombre }}</td>
+                <td class="num mono-num">{{ f.sesiones }}</td>
+                <td class="num mono-num">{{ f.sesiones_descanso }}</td>
+                <td class="num mono-num">{{ f.sesiones_por_tipo.no_especificada.minutos }}</td>
+                <td class="num mono-num">{{ f.sesiones_por_tipo.no_especificada.carga }}</td>
+                <td class="num mono-num">{{ f.sesiones_por_tipo.trabajo_principal.minutos }}</td>
+                <td class="num mono-num">{{ f.sesiones_por_tipo.trabajo_principal.carga }}</td>
+            </tr>{% endfor %}
+            </tbody>
+        </table>{% endcall %}
+    </div>
+</details>
+
+<details class="card">
+    <summary class="card-head resumen-diario"><h3>Mediciones diarias de carga registradas ({{ resumen.cargas.registros|length }})</h3><span class="tenue">Detalle cronológico</span></summary>
+    {% call tabla_responsiva('Mediciones diarias de carga', 'tabla-sticky-primera') %}<table>
+        <thead><tr><th>Fecha</th><th>Atleta</th><th class="num">RPE diario</th><th class="num">Duración total (min)</th><th>Carga diaria (UA)</th></tr></thead>
+        <tbody>{% for r in resumen.cargas.registros %}<tr>
+            <td>{{ r.fecha|fecha_corta }}</td><td>{{ r.nombre }}</td>
+            <td class="num mono-num">{{ r.rpe_diario if r.rpe_diario is not none else 'No registrado' }}</td>
+            <td class="num mono-num">{{ r.duracion_total_min if r.duracion_total_min is not none else 'No registrado' }}</td>
+            <td>{{ r.carga if r.carga is not none else 'No calculada' }}</td>
+        </tr>{% else %}<tr><td colspan="5">Sin partes en el período.</td></tr>{% endfor %}</tbody>
+    </table>{% endcall %}
+</details>
 
 <div class="seccion-titulo"><h2>Resumen por día</h2></div>
-{% if tendencias %}<div class="card">{% call tabla_responsiva('Resumen diario del grupo', 'tabla-sticky-primera') %}<table>
-    <thead><tr><th>Fecha</th><th class="num">Partes</th><th>Cobertura desde el alta</th><th class="num">Sueño 1–10</th><th class="num">Fatiga 1–10</th><th class="num">Dolor 1–10</th><th class="num">Estrés 1–10</th><th class="num">Ánimo 1–10</th><th class="num">Sueño McLean</th><th class="num">Fatiga McLean</th><th class="num">Dolor McLean</th><th class="num">Estrés McLean</th><th class="num">Ánimo McLean</th><th class="num">Suma McLean 5–25</th><th class="num">Promedio McLean 1–5</th><th class="num">Entrenó / no</th><th class="num">Molestias</th><th class="num">Síntomas</th></tr></thead>
-    <tbody>{% for d in tendencias %}<tr><td>{{ d.fecha|fecha_corta }}</td><td class="num">{{ d.reportes }}</td><td class="num">{% if d.cobertura_esperados is not none %}{{ d.cobertura_registrados }}/{{ d.cobertura_esperados }}{% else %}Desconocida{% endif %}</td><td class="num">{{ d.sueno_calidad if d.sueno_calidad is not none else '—' }}</td><td class="num">{{ d.fatiga if d.fatiga is not none else '—' }}</td><td class="num">{{ d.dolor_muscular if d.dolor_muscular is not none else '—' }}</td><td class="num">{{ d.estres if d.estres is not none else '—' }}</td><td class="num">{{ d.animo if d.animo is not none else '—' }}</td>{% for campo, etiqueta in indicadores_mclean %}<td class="num">{{ d[campo] if d[campo] is not none else '—' }}</td>{% endfor %}<td class="num">{{ d.mclean_suma if d.mclean_suma is not none else '—' }}</td><td class="num">{{ d.mclean_promedio if d.mclean_promedio is not none else '—' }}</td><td class="num">{{ d.entreno }} / {{ d.no_entreno }}</td><td class="num">{{ d.molestias }}</td><td class="num">{{ d.sintomas }}</td></tr>{% endfor %}</tbody>
-</table>{% endcall %}</div>{% endif %}
+{% if tendencias %}
+<div class="card">
+    <div class="card-head"><h3>Actividad, cobertura y McLean por fecha</h3></div>
+    {% call tabla_responsiva('Resumen diario del grupo', 'tabla-sticky-primera') %}<table>
+        <thead><tr><th>Fecha</th><th class="num">Partes</th><th>Cobertura desde el alta</th><th class="num">Suma McLean 5–25</th><th class="num">Promedio McLean 1–5</th><th class="num">Horas sueño</th><th>Entrenó / no</th><th class="num">Molestias</th><th class="num">Síntomas</th></tr></thead>
+        <tbody>{% for d in tendencias %}<tr>
+            <td>{{ d.fecha|fecha_corta }}</td>
+            <td class="num mono-num">{{ d.reportes }}</td>
+            <td class="num mono-num">{% if d.cobertura_esperados is not none %}{{ d.cobertura_registrados }}/{{ d.cobertura_esperados }}{% else %}Desconocida{% endif %}</td>
+            <td class="num mono-num">{{ d.mclean_suma if d.mclean_suma is not none else '—' }}</td>
+            <td class="num mono-num">{{ d.mclean_promedio if d.mclean_promedio is not none else '—' }}</td>
+            <td class="num mono-num">{{ ('%.1f'|format(d.horas_sueno)) if d.horas_sueno is not none else '—' }}</td>
+            <td>{{ d.entreno }} / {{ d.no_entreno }}</td>
+            <td class="num mono-num">{{ d.molestias }}</td>
+            <td class="num mono-num">{{ d.sintomas }}</td>
+        </tr>{% endfor %}</tbody>
+    </table>{% endcall %}
+</div>
+
+<details class="card">
+    <summary class="card-head resumen-diario"><h3>Desglose por día · ítems McLean 1–5 e histórico 1–10</h3><span class="tenue">{{ tendencias|length }} fechas</span></summary>
+    {% call tabla_responsiva('Desglose por ítem por fecha', 'tabla-sticky-primera') %}<table>
+        <thead><tr><th>Fecha</th><th class="num">Sueño McLean</th><th class="num">Fatiga McLean</th><th class="num">Dolor McLean</th><th class="num">Estrés McLean</th><th class="num">Ánimo McLean</th><th class="num">Sueño 1–10</th><th class="num">Fatiga 1–10</th><th class="num">Dolor 1–10</th><th class="num">Estrés 1–10</th><th class="num">Ánimo 1–10</th></tr></thead>
+        <tbody>{% for d in tendencias %}<tr>
+            <td>{{ d.fecha|fecha_corta }}</td>
+            {% for campo, etiqueta in indicadores_mclean %}<td class="num mono-num">{{ d[campo] if d[campo] is not none else '—' }}</td>{% endfor %}
+            <td class="num mono-num">{{ d.sueno_calidad if d.sueno_calidad is not none else '—' }}</td>
+            <td class="num mono-num">{{ d.fatiga if d.fatiga is not none else '—' }}</td>
+            <td class="num mono-num">{{ d.dolor_muscular if d.dolor_muscular is not none else '—' }}</td>
+            <td class="num mono-num">{{ d.estres if d.estres is not none else '—' }}</td>
+            <td class="num mono-num">{{ d.animo if d.animo is not none else '—' }}</td>
+        </tr>{% endfor %}</tbody>
+    </table>{% endcall %}
+</details>
+{% else %}
+<div class="card"><div class="card-body">{{ estado_vacio('No hay días con reportes en este período.', 'estadisticas', compacto=true) }}</div></div>
+{% endif %}
 {% endblock %}

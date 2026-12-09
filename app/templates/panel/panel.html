@@ -1,7 +1,7 @@
 {% from "panel/_bienestar_diario.html" import bienestar_diario %}
 {% extends "base.html" %}
 {% from "_iconos.html" import icono %}
-{% from "_componentes.html" import estado_vacio %}
+{% from "_componentes.html" import kpi, indicador, estado_vacio %}
 {% block title %}Panel — {{ club.club_nombre }}{% endblock %}
 
 {% block barra %}
@@ -11,74 +11,72 @@
         <div class="sub">Seguimiento diario · {{ fecha|fecha }}</div>
     </div>
     <div class="barra-acciones">
+        <a href="/asistencia?fecha={{ fecha.isoformat() }}" class="btn btn-sm">{{ icono('asistencia') }} Lista</a>
         <a href="/atletas/nuevo" class="btn btn-sm btn-primario">{{ icono('mas') }} Atleta</a>
     </div>
 </header>
 {% endblock %}
 
 {% block contenido %}
-<form method="get" action="/panel" class="filtros-fecha filtros-barra" aria-label="Filtrar fecha del panel">
-    <label for="fecha-panel">Fecha del parte</label>
-    <input id="fecha-panel" type="date" name="fecha" value="{{ fecha.isoformat() }}" required>
-    <button type="submit" class="btn btn-sm btn-primario">Consultar día</button>
-    <a class="btn btn-sm" href="/panel">Hoy</a>
-</form>
+<div class="filtros-barra filtros-fecha-nav">
+    <a href="/panel?fecha={{ anterior.isoformat() }}" class="btn btn-sm" aria-label="Día anterior">{{ icono('flecha-izq') }}</a>
+    <form method="get" action="/panel" class="filtros-fecha-inline" aria-label="Filtrar fecha del panel">
+        <label for="fecha-panel">Fecha del parte</label>
+        <input id="fecha-panel" type="date" name="fecha" value="{{ fecha.isoformat() }}" required>
+        <button type="submit" class="btn btn-sm btn-primario">Consultar día</button>
+    </form>
+    <a href="/panel?fecha={{ siguiente.isoformat() }}" class="btn btn-sm" aria-label="Día siguiente">{{ icono('flecha-der') }}</a>
+    {% if fecha != hoy_local %}<a class="btn btn-sm" href="/panel">Hoy</a>{% endif %}
+</div>
+
+{% if es_fecha_futura %}
+<div class="aviso aviso-info aviso-separado">
+    <strong>Fecha futura ({{ fecha|fecha_corta }}).</strong> Todavía no corresponde exigir partes diarios como pendientes.
+</div>
+{% endif %}
+
+{% if sin_alta_conocida %}
+<div class="aviso aviso-atencion aviso-separado">
+    Hay <strong>{{ sin_alta_conocida }}</strong> {{ 'atleta activo' if sin_alta_conocida == 1 else 'atletas activos' }} sin fecha de alta registrada; su cobertura nominal queda como desconocida.
+</div>
+{% endif %}
 
 <div class="kpis">
-    <div class="kpi">
-        <div class="valor">{{ total_atletas }}</div>
-        <div class="etiqueta">Atletas activos</div>
-        <div class="detalle">padrón actual al corte por alta</div>
-    </div>
-    <div class="kpi {{ 'kpi-ok' if cargados == total_atletas and total_atletas else 'kpi-atencion' }}">
-        <div class="valor">{{ cargados }}/{{ total_atletas }}</div>
-        <div class="etiqueta">Partes diarios enviados</div>
-        <div class="detalle">para {{ fecha|fecha_corta }}{% if sin_alta_conocida %} · {{ sin_alta_conocida }} sin fecha de alta{% endif %}</div>
-    </div>
-    <div class="kpi {{ 'kpi-atencion' if sin_cargar else '' }}">
-        <div class="valor">{{ sin_cargar|length }}</div>
-        <div class="etiqueta">Sin parte ese día</div>
-        <div class="detalle">de atletas activos</div>
-    </div>
-    <div class="kpi {{ 'kpi-mal' if con_molestias else '' }}">
-        <div class="valor">{{ con_molestias }}</div>
-        <div class="etiqueta">Reportes con molestia</div>
-        <div class="detalle">requieren lectura del detalle</div>
-    </div>
-    <div class="kpi {{ 'kpi-mal' if con_sintomas else '' }}">
-        <div class="valor">{{ con_sintomas }}</div>
-        <div class="etiqueta">Reportes con síntomas</div>
-        <div class="detalle">información declarada por el atleta</div>
-    </div>
-    <div class="kpi kpi-tartan">
-        <div class="valor">{{ entrenaron }}/{{ cargados }}</div>
-        <div class="etiqueta">Entrenaron</div>
-        <div class="detalle">{{ no_entrenaron }} indicaron que no</div>
-    </div>
-    <div class="kpi kpi-tartan">
-        <div class="valor">{{ finanzas.cobrado_mes|monto }}</div>
-        <div class="etiqueta">Cobrado en {{ finanzas.mes|mes }}</div>
-        <div class="detalle">de {{ finanzas.esperado_mes|monto }} esperado</div>
-    </div>
-    <div class="kpi {{ 'kpi-mal' if finanzas.deudores else 'kpi-ok' }}">
-        <div class="valor">{{ finanzas.deudores|length }}</div>
-        <div class="etiqueta">Atletas con deuda</div>
-        <div class="detalle">{{ finanzas.deuda_total|monto }} en total</div>
-    </div>
+    {{ kpi(total_atletas, 'Atletas activos', 'padrón actual al corte por alta') }}
+    {{ kpi(cargados ~ '/' ~ total_atletas, 'Partes diarios enviados', 'para ' ~ (fecha|fecha_corta), tono='ok' if cargados == total_atletas and total_atletas else 'atencion') }}
+    {{ kpi(0 if es_fecha_futura else sin_cargar|length, 'Sin parte ese día', 'no exigible en fecha futura' if es_fecha_futura else 'de atletas activos', tono='atencion' if (not es_fecha_futura and sin_cargar) else '') }}
+    {{ kpi(entrenaron ~ '/' ~ cargados, 'Entrenaron', no_entrenaron ~ ' indicaron descanso (0 UA)', tono='tartan') }}
+    {{ kpi(con_molestias, 'Reportes con molestia', 'declaraciones para leer', tono='mal' if con_molestias else '') }}
+    {{ kpi(con_sintomas, 'Reportes con síntomas', 'información declarada por el atleta', tono='mal' if con_sintomas else '') }}
+</div>
+
+<div class="seccion-titulo"><h2>Acciones rápidas</h2></div>
+<div class="acciones-rapidas">
+    <a href="/asistencia?fecha={{ fecha.isoformat() }}" class="btn btn-sm">{{ icono('asistencia') }} Tomar lista</a>
+    <a href="/marcas" class="btn btn-sm">{{ icono('marcas') }} Cargar marca</a>
+    <a href="/atletas?fecha={{ fecha.isoformat() }}&estado_parte=pendiente" class="btn btn-sm">{{ icono('atletas') }} Ver pendientes</a>
+    <a href="/estadisticas?desde={{ fecha.isoformat() }}&hasta={{ fecha.isoformat() }}" class="btn btn-sm">{{ icono('estadisticas') }} Estadísticas del día</a>
 </div>
 
 <div class="seccion-titulo">
     <h2>Reportes para revisar</h2>
-    <a href="/estadisticas?desde={{ fecha.isoformat() }}&hasta={{ fecha.isoformat() }}">Estadísticas del día</a>
+    <span class="tenue">{{ con_alerta|length }} {{ 'atleta' if con_alerta|length == 1 else 'atletas' }} con incidencias</span>
 </div>
 {% if con_alerta %}
 <div class="lista-reportes">
     {% for r in con_alerta %}
-    <article class="card reporte-resumen {{ 'reporte-alerta' if r.hay_molestia or r.sintomas_enfermedad }}">
+    <article class="card reporte-resumen reporte-alerta">
         <div class="card-head">
-                <a class="nombre-celda" href="/atletas/{{ r.atleta_id }}?desde={{ fecha.isoformat() }}&hasta={{ fecha.isoformat() }}#reporte-{{ r.id }}">
-                {{ atletas_por_id[r.atleta_id].nombre }}
-            </a>
+            <div>
+                <a class="nombre-celda" href="/atletas/{{ r.atleta_id }}?desde={{ fecha.isoformat() }}&hasta={{ fecha.isoformat() }}&detalle={{ r.id }}#reporte-{{ r.id }}">
+                    {{ atletas_por_id[r.atleta_id].nombre }}
+                </a>
+                <div class="item-chips">
+                    {% if r.hay_molestia %}{{ indicador('Molestia · ' ~ (r.molestia_dolor or '—') ~ '/10', 'mal') }}{% endif %}
+                    {% if r.sintomas_enfermedad %}{{ indicador('Síntomas', 'atencion') }}{% endif %}
+                    {{ indicador('Entrenó' if r.entreno_hoy else 'Descanso (0 UA)', 'ok' if r.entreno_hoy else 'info') }}
+                </div>
+            </div>
             <span class="tenue">{{ r.fecha|fecha_corta }}</span>
         </div>
         <div class="card-body">
@@ -92,7 +90,7 @@
             <div class="aviso aviso-atencion"><strong>Síntomas declarados</strong><div>{{ r.detalle_sintomas or 'Sin descripción adicional.' }}</div></div>
             {% endif %}
             {% if r.comentarios %}<p><strong>Comentario:</strong> {{ r.comentarios }}</p>{% endif %}
-            <a href="/atletas/{{ r.atleta_id }}?desde={{ fecha.isoformat() }}&hasta={{ fecha.isoformat() }}#reporte-{{ r.id }}">Ver parte completo</a>
+            <a class="btn btn-sm" href="/atletas/{{ r.atleta_id }}?desde={{ fecha.isoformat() }}&hasta={{ fecha.isoformat() }}&detalle={{ r.id }}#reporte-{{ r.id }}">Ver parte completo</a>
         </div>
     </article>
     {% endfor %}
@@ -101,18 +99,31 @@
 <div class="card"><div class="card-body">{{ estado_vacio('No hay reportes de molestias ni síntomas para esta fecha.', 'check', compacto=true) }}</div></div>
 {% endif %}
 
-<div class="seccion-titulo"><h2>Estado de entrenamiento</h2></div>
+<div class="seccion-titulo">
+    <h2>Entrenamiento y descanso del día</h2>
+    <span class="tenue">{{ entrenaron }} entrenaron · {{ no_entrenaron }} descanso</span>
+</div>
 {% if reportes %}
 <div class="card"><div class="lista">
     {% for r in reportes %}
-    <a href="/atletas/{{ r.atleta_id }}?desde={{ fecha.isoformat() }}&hasta={{ fecha.isoformat() }}#reporte-{{ r.id }}" class="item">
-        <span class="avatar">{{ atletas_por_id[r.atleta_id].nombre[0] }}</span>
-        <div class="item-txt"><div class="item-nombre">{{ atletas_por_id[r.atleta_id].nombre }}</div>
+    {% set carga_r = carga_diaria(r) %}
+    <a href="/atletas/{{ r.atleta_id }}?desde={{ fecha.isoformat() }}&hasta={{ fecha.isoformat() }}&detalle={{ r.id }}#reporte-{{ r.id }}" class="item">
+        <span class="avatar {{ 'avatar-mal' if (r.hay_molestia or r.sintomas_enfermedad) else ('avatar-ok' if r.entreno_hoy else '') }}">{{ atletas_por_id[r.atleta_id].nombre[0] }}</span>
+        <div class="item-txt">
+            <div class="item-nombre">{{ atletas_por_id[r.atleta_id].nombre }}</div>
+            <div class="item-chips">
+                {{ indicador('Entrenó' if r.entreno_hoy else 'No entrenó · descanso 0 UA', 'ok' if r.entreno_hoy else 'info') }}
+                {% if r.entreno_hoy %}
+                    {{ indicador((carga_r ~ ' UA') if carga_r is not none else 'Carga no calculada', 'tartan' if carga_r is not none else '') }}
+                {% endif %}
+                {% if r.hay_molestia or r.sintomas_enfermedad %}{{ indicador('Con incidencia', 'mal') }}{% endif %}
+            </div>
             <div class="item-chips">{{ bienestar_diario(r) }}</div>
             <div class="item-sub">
-                {% if not r.entreno_hoy %}No entrenó{% elif r.tipo_entrenamiento_diario %}{{ dict(aerobico='Aeróbico', lactico='Láctico', velocidad='Velocidad', fuerza='Fuerza')[r.tipo_entrenamiento_diario] }} · tipo diario{% elif r.entrenamiento_principal %}
-                    {{ r.entrenamiento_principal.estructura_tipo|capitalize }} · {{ r.entrenamiento_principal.series }} × {{ r.entrenamiento_principal.repeticiones_por_serie }} × {{ r.entrenamiento_principal.distancia_m }} m
-                {% else %}Entrenó · sin estructura principal guardada{% endif %}
+                {% if not r.entreno_hoy %}Descanso registrado (0 UA)
+                {% elif r.tipo_entrenamiento_diario %}{{ dict(aerobico='Aeróbico', lactico='Láctico', velocidad='Velocidad', fuerza='Fuerza')[r.tipo_entrenamiento_diario] }}{% if r.duracion_total_min %} · {{ r.duracion_total_min }} min{% endif %}{% if r.rpe_diario %} · RPE {{ r.rpe_diario }}/10{% endif %}
+                {% elif r.entrenamiento_principal %}{{ r.entrenamiento_principal.estructura_tipo|capitalize }} · {{ r.entrenamiento_principal.series }} × {{ r.entrenamiento_principal.repeticiones_por_serie }} × {{ r.entrenamiento_principal.distancia_m }} m
+                {% else %}Entrenó · sin detalle de tipo guardado{% endif %}
             </div>
         </div>
         <span class="item-fin">{{ r.fecha|fecha_corta }}</span>
@@ -123,22 +134,35 @@
 <div class="card"><div class="card-body">{{ estado_vacio('No hay partes diarios enviados para ' ~ (fecha|fecha_corta) ~ '.', 'parte', compacto=true) }}</div></div>
 {% endif %}
 
-{% if sin_cargar %}
-<div class="seccion-titulo"><h2>Sin parte diario para {{ fecha|fecha_corta }}</h2></div>
+{% if not es_fecha_futura and sin_cargar %}
+<div class="seccion-titulo">
+    <h2>Sin parte diario para {{ fecha|fecha_corta }}</h2>
+    <span class="tenue">{{ sin_cargar|length }} pendientes</span>
+</div>
 <div class="card"><div class="lista">
     {% for a in sin_cargar %}
     <a href="/atletas/{{ a.id }}" class="item">
-        <span class="avatar">{{ a.nombre[0] }}</span>
-        <div class="item-txt"><div class="item-nombre">{{ a.nombre }}</div><div class="item-sub">{{ a.categoria or 'Sin categoría' }}</div></div>
+        <span class="avatar avatar-atencion">{{ a.nombre[0] }}</span>
+        <div class="item-txt">
+            <div class="item-nombre">{{ a.nombre }}</div>
+            <div class="item-sub">
+                {{ a.categoria or 'Sin categoría' }}
+                {%- if a.fecha_alta is none %} · Alta desconocida{% endif -%}
+            </div>
+        </div>
+        <span class="item-fin">{{ indicador('Sin parte', 'atencion') }}</span>
     </a>
     {% endfor %}
 </div></div>
 {% endif %}
 
-<div class="seccion-titulo"><h2>Accesos</h2></div>
-<div class="card"><div class="lista">
-    <a href="/marcas" class="item"><span class="avatar">{{ icono('marcas') }}</span><div class="item-txt"><div class="item-nombre">Marcas y rankings</div><div class="item-sub">Cargar un test o una competencia</div></div></a>
-    <a href="/asistencia" class="item"><span class="avatar">{{ icono('asistencia') }}</span><div class="item-txt"><div class="item-nombre">Tomar lista</div><div class="item-sub">Asistencia del día</div></div></a>
-    <a href="/atletas" class="item"><span class="avatar">{{ icono('atletas') }}</span><div class="item-txt"><div class="item-nombre">Padrón de atletas</div><div class="item-sub">{{ total_atletas }} activos</div></div></a>
-</div></div>
+<div class="seccion-titulo">
+    <h2>Finanzas del club · {{ finanzas.mes|mes }}</h2>
+    <a href="/pagos">Gestionar pagos</a>
+</div>
+<p class="apunte" style="margin-bottom:10px">Resumen mensual independiente de la fecha del parte diario.</p>
+<div class="kpis">
+    {{ kpi(finanzas.cobrado_mes|monto, 'Cobrado en ' ~ (finanzas.mes|mes), 'de ' ~ (finanzas.esperado_mes|monto) ~ ' esperado', tono='ok') }}
+    {{ kpi(finanzas.deudores|length, 'Atletas con deuda', (finanzas.deuda_total|monto) ~ ' en total', tono='mal' if finanzas.deudores else 'ok') }}
+</div>
 {% endblock %}

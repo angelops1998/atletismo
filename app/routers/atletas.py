@@ -1,12 +1,12 @@
 """Padrón de atletas: alta, ficha y edición. Todo esto es solo del profesor."""
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 import secrets
 import unicodedata
 
 from fastapi import APIRouter, Depends, Request, Form, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -139,51 +139,137 @@ def _obtener(db: Session, atleta_id: int) -> User:
 
 @router.get("", response_class=HTMLResponse)
 async def lista(request: Request, db: Session = Depends(get_db)):
-    """Padrón, estado del parte diario elegido y situación de cuota.
-
-    Es la pantalla que el profesor abre para saber a quién llamar, así que cada
-    fila tiene que contestar eso sin entrar a la ficha.
-    """
+    """Padrón compacto con filtros combinables de padrón, fecha diaria y cuota."""
     user = get_current_profesor(request, db)
-    ver_bajas = request.query_params.get("bajas") == "1"
-    busqueda = (request.query_params.get("q") or "").strip()
+    params = request.query_params
+    ver_bajas_legacy = params.get("bajas") == "1"
+    estado = (params.get("estado") or ("bajas" if ver_bajas_legacy else "activos")).strip()
+    if estado not in ("activos", "bajas", "todos"):
+        estado = "activos"
+    ver_bajas = estado == "bajas"
 
-    consulta = db.query(User).filter(User.role == "atleta")
-    consulta = consulta.filter(User.is_active.is_(not ver_bajas))
-    if busqueda:
-        # `%` y `_` son comodines de LIKE: sin escaparlos, buscar "%" devolvía el
-        # padrón entero y un "_" hacía de comodín de un carácter. No es una
-        # inyección —SQLAlchemy parametriza— pero la búsqueda contestaba
-        # cualquier cosa cuando el nombre traía uno de esos caracteres.
-        patron = "%" + _escapar_like(busqueda.lower()) + "%"
-        consulta = consulta.filter(
-            func.lower(func.coalesce(User.full_name, User.username))
-            .like(patron, escape="\\"))
-    atletas = consulta.order_by(User.full_name, User.username).all()
+    busqueda = (params.get("q") or "").strip()
+    categoria = (params.get("categoria") or "").strip()
+    estado_parte = (params.get("estado_parte") or "").strip()
+    if estado_parte not in ("", "cargado", "pendiente", "entreno", "descanso", "no_aplica"):
+        estado_parte = ""
+    molestia = (params.get("molestia") or "").strip()
+    if molestia not in ("", "si", "no"):
+        molestia = ""
+    sintomas = (params.get("sintomas") or "").strip()
+    if sintomas not in ("", "si", "no"):
+        sintomas = ""
+    cuota = (params.get("cuota") or "").strip()
+    if cuota not in ("", "debe", "al_dia", "sin_cuota"):
+        cuota = ""
 
+    hoy_local = hoy()
     try:
-        fecha = seguimiento_diario.parsear_fecha_filtro(
-            request.query_params.get("fecha"), "fecha") or hoy()
+        fecha = seguimiento_diario.parsear_fecha_filtro(params.get("fecha"), "fecha") or hoy_local
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    es_fecha_futura = fecha > hoy_local
+
+    consulta = db.query(User).filter(User.role == "atleta")
+    if estado == "activos":
+        consulta = consulta.filter(User.is_active.is_(True))
+    elif estado == "bajas":
+        consulta = consulta.filter(User.is_active.is_(False))
+
+    total_universo = consulta.count()
+
+    if busqueda:
+        patron = "%" + _escapar_like(busqueda.lower()) + "%"
+        consulta = consulta.filter(
+            or_(
+                func.lower(func.coalesce(User.full_name, "")).like(patron, escape="\\"),
+                func.lower(User.username).like(patron, escape="\\"),
+            )
+        )
+    if categoria == "__sin__":
+        consulta = consulta.filter(or_(User.categoria.is_(None), User.categoria == ""))
+    elif categoria:
+        consulta = consulta.filter(User.categoria == categoria)
+
+    atletas = consulta.order_by(User.full_name, User.username, User.id).all()
+
     atleta_ids = [a.id for a in atletas]
     reportes = seguimiento_diario.reportes_de_fecha(db, fecha, atleta_ids)
     por_atleta = {r.atleta_id: r for r in reportes}
     ultimas = seguimiento_diario.ultimas_fechas(db, atleta_ids)
     cuentas = cobranza.estados_de(db, atletas)
+
     filas = []
     for a in atletas:
         parte = por_atleta.get(a.id)
+        cuenta = cuentas[a.id]
+        pre_alta = a.fecha_alta is not None and fecha < a.fecha_alta
+        alta_desconocida = a.fecha_alta is None
+
+        if parte is not None:
+            estado_diario = "cargado"
+        elif not a.is_active:
+            estado_diario = "baja"
+        elif es_fecha_futura:
+            estado_diario = "futura"
+        elif pre_alta:
+            estado_diario = "pre_alta"
+        else:
+            estado_diario = "pendiente"
+
+        if estado_parte == "cargado" and parte is None:
+            continue
+        if estado_parte == "pendiente" and estado_diario != "pendiente":
+            continue
+        if estado_parte == "entreno" and not (parte is not None and parte.entreno_hoy):
+            continue
+        if estado_parte == "descanso" and not (parte is not None and not parte.entreno_hoy):
+            continue
+        if estado_parte == "no_aplica" and estado_diario not in ("baja", "futura", "pre_alta"):
+            continue
+        if molestia == "si" and not (parte is not None and parte.hay_molestia):
+            continue
+        if molestia == "no" and not (parte is not None and not parte.hay_molestia):
+            continue
+        if sintomas == "si" and not (parte is not None and parte.sintomas_enfermedad):
+            continue
+        if sintomas == "no" and not (parte is not None and not parte.sintomas_enfermedad):
+            continue
+        if cuota and cuenta["estado"] != cuota:
+            continue
+
         filas.append({
             "atleta": a,
             "parte": parte,
             "ultima_fecha": ultimas.get(a.id),
-            "cuenta": cuentas[a.id],
+            "cuenta": cuenta,
+            "estado_diario": estado_diario,
+            "pre_alta": pre_alta,
+            "alta_desconocida": alta_desconocida,
         })
 
+    filtros_activos = any((
+        busqueda, categoria, estado_parte, molestia, sintomas, cuota,
+        estado != "activos", fecha != hoy_local,
+    ))
+
     return templates.TemplateResponse(request, "panel/atletas.html", {
-        "user": user, "filas": filas, "fecha": fecha,
-        "ver_bajas": ver_bajas, "busqueda": busqueda,
+        "user": user,
+        "filas": filas,
+        "total_universo": total_universo,
+        "fecha": fecha,
+        "hoy_local": hoy_local,
+        "es_fecha_futura": es_fecha_futura,
+        "ver_bajas": ver_bajas,
+        "estado": estado,
+        "busqueda": busqueda,
+        "categoria": categoria,
+        "categorias": seguimiento_diario.categorias_club(db),
+        "estado_parte": estado_parte,
+        "molestia": molestia,
+        "sintomas": sintomas,
+        "cuota": cuota,
+        "filtros_activos": filtros_activos,
     })
 
 
@@ -289,6 +375,8 @@ async def ficha(atleta_id: int, request: Request, db: Session = Depends(get_db))
     # redirect del alta o del reseteo sin pasar por la URL.
     password_nueva = request.cookies.get(_COOKIE_PASSWORD)
 
+    hoy_local = hoy()
+    dias_preset = request.query_params.get("dias")
     try:
         desde = seguimiento_diario.parsear_fecha_filtro(
             request.query_params.get("desde"), "desde")
@@ -296,6 +384,11 @@ async def ficha(atleta_id: int, request: Request, db: Session = Depends(get_db))
             request.query_params.get("hasta"), "hasta")
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if not desde and not hasta and dias_preset in ("7", "30", "90"):
+        desde = hoy_local - timedelta(days=int(dias_preset) - 1)
+        hasta = hoy_local
+    else:
+        dias_preset = ""
     if desde and hasta and desde > hasta:
         raise HTTPException(status_code=422, detail="La fecha inicial no puede ser posterior a la final.")
     try:
@@ -304,9 +397,14 @@ async def ficha(atleta_id: int, request: Request, db: Session = Depends(get_db))
         raise HTTPException(status_code=422, detail="El número de página no es válido.")
     if pagina < 1 or pagina > 100_000:
         raise HTTPException(status_code=422, detail="El número de página está fuera del rango permitido.")
+    detalle_param = request.query_params.get("detalle")
+    detalle_id = int(detalle_param) if detalle_param and detalle_param.isdigit() else None
     por_pagina = 20
     reportes_diarios, total_reportes_diarios, pagina, paginas_diarias = seguimiento_diario.historial_atleta(
         db, atleta.id, desde=desde, hasta=hasta, pagina=pagina, por_pagina=por_pagina)
+    if detalle_id is None and desde and hasta and desde == hasta and len(reportes_diarios) == 1:
+        detalle_id = reportes_diarios[0].id
+    reporte_detalle = next((r for r in reportes_diarios if r.id == detalle_id), None)
 
     resumen_diario = seguimiento_diario.resumen_diario_atleta(
         db, atleta.id, atleta=atleta, desde=desde, hasta=hasta)
@@ -345,6 +443,8 @@ async def ficha(atleta_id: int, request: Request, db: Session = Depends(get_db))
         "total_reportes_diarios": total_reportes_diarios,
         "pagina_diaria": pagina, "paginas_diarias": paginas_diarias,
         "por_pagina_diaria": por_pagina, "desde_diario": desde, "hasta_diario": hasta,
+        "dias_preset": dias_preset,
+        "detalle_id": detalle_id, "reporte_detalle": reporte_detalle,
         "resumen_diario": resumen_diario,
         "campos_graficos_diarios": campos_graficos_diarios,
         "graficos_diarios": graficos_diarios,

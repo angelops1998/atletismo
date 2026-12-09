@@ -5,7 +5,7 @@
 {% set ruta = request.url.path %}
 {% set mas_activo = ruta.startswith('/estadisticas') or ruta.startswith('/pagos') or ruta.startswith('/cuenta') %}
 <details class="tabbar-mas" id="menu-mas">
-    <summary class="tabbar-mas-btn{{ ' activo' if mas_activo }}" aria-expanded="false" aria-controls="menu-mas-panel">
+    <summary class="tabbar-mas-btn{{ ' activo' if mas_activo }}" aria-controls="menu-mas-panel">
         {{ icono('puntos') }}<span>Más</span>
     </summary>
     <div class="menu-movil-panel" id="menu-mas-panel" role="region" aria-label="Más opciones">
