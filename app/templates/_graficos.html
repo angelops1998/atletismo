@@ -1,15 +1,15 @@
 {# Macros que dibujan los SVG. Los puntos vienen calculados de services/grafico.py:
    acá solo se interpolan, así el template no hace matemática. #}
 
-{% macro linea(g, etiqueta_min='', etiqueta_max='', rango=false) %}
+{% macro linea(g, etiqueta_min='', etiqueta_max='', rango=false, nombre='') %}
 <div class="grafico">
-    <svg viewBox="0 0 {{ g.ancho }} {{ g.alto }}" preserveAspectRatio="none" role="img">
+    <svg viewBox="0 0 {{ g.ancho }} {{ g.alto }}" preserveAspectRatio="none" role="img"{% if nombre %} aria-label="{{ nombre }}"{% endif %}>
         <line class="g-reja" x1="0" y1="{{ g.alto - 6 }}" x2="{{ g.ancho }}" y2="{{ g.alto - 6 }}"/>
         {% for seg in g.segmentos %}
         <polyline class="g-linea" points="{{ seg }}"/>
         {% endfor %}
         {% for p in g.puntos %}{% if p %}
-        <circle class="g-punto" cx="{{ p.x }}" cy="{{ p.y }}" r="{{ 3.5 if g.solo_puntos else 2.6 }}"/>
+        <circle class="g-punto" cx="{{ p.x }}" cy="{{ p.y }}" r="{{ 3.5 if g.solo_puntos else 2.6 }}">{% if p.fecha is defined %}<title>{{ p.fecha|fecha }} · {{ p.valor }}</title>{% endif %}</circle>
         {% endif %}{% endfor %}
     </svg>
     {% if etiqueta_min or etiqueta_max %}

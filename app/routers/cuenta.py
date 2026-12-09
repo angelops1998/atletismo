@@ -6,8 +6,7 @@ from ..templates_config import templates
 from ..database import get_db
 from ..auth import (get_current_user_libre, hash_password, verify_password,
                     create_access_token, huella_password, set_auth_cookie)
-from ..services import bienestar
-from ..tiempo import lunes_actual
+from ..services.evolucion_atleta import parte_de_hoy
 
 router = APIRouter(prefix="/cuenta", tags=["cuenta"])
 
@@ -15,10 +14,8 @@ MINIMO = 8
 
 
 def _parte_pendiente(db: Session, user) -> bool:
-    """Si al atleta le falta el parte de esta semana, para el globo del menú."""
-    if user.role != "atleta":
-        return False
-    return bienestar.parte_de_semana(db, user.id, lunes_actual()) is None
+    """Indica si falta el parte de hoy en la navegación del atleta."""
+    return user.role == "atleta" and parte_de_hoy(db, user.id) is None
 
 
 @router.get("", response_class=HTMLResponse)

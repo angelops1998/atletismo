@@ -9,6 +9,7 @@ bien.
 Todas las funciones devuelven coordenadas ya escaladas a un viewBox fijo, así el
 template solo tiene que interpolar strings.
 """
+from datetime import date
 from typing import Sequence, Optional
 
 ANCHO = 600
@@ -34,7 +35,8 @@ def _escala(valores: Sequence[Optional[float]]) -> tuple[float, float]:
 
 
 def linea(valores: Sequence[Optional[float]], *, ancho: int = ANCHO, alto: int = ALTO,
-          minimo: float | None = None, maximo: float | None = None) -> dict:
+          minimo: float | None = None, maximo: float | None = None,
+          fechas: Sequence[date] | None = None) -> dict:
     """Serie de puntos para un gráfico de líneas.
 
     Los None (períodos sin observación) NO se interpolan: cortan la línea en
@@ -42,6 +44,9 @@ def linea(valores: Sequence[Optional[float]], *, ancho: int = ANCHO, alto: int =
     un registro, que es justo lo contrario de lo que se quiere mostrar.
     """
     n = len(valores)
+    posiciones = [fecha.toordinal() for fecha in fechas] if fechas is not None else range(n)
+    if len(posiciones) != n:
+        raise ValueError("Cada valor debe tener una posición.")
     if n == 0:
         return {"segmentos": [], "puntos": [], "min": 0, "max": 1,
                 "ancho": ancho, "alto": alto}
@@ -55,8 +60,11 @@ def linea(valores: Sequence[Optional[float]], *, ancho: int = ANCHO, alto: int =
     util_x = ancho - MARGEN_X * 2
     util_y = alto - MARGEN_Y * 2
 
+    amplitud = posiciones[-1] - posiciones[0]
+
     def x_de(i: int) -> float:
-        return MARGEN_X + (util_x * i / (n - 1) if n > 1 else util_x / 2)
+        proporcion = (posiciones[i] - posiciones[0]) / amplitud if amplitud else 0.5
+        return MARGEN_X + util_x * proporcion
 
     def y_de(v: float) -> float:
         return MARGEN_Y + util_y * (1 - (float(v) - y_min) / (y_max - y_min))
@@ -70,6 +78,8 @@ def linea(valores: Sequence[Optional[float]], *, ancho: int = ANCHO, alto: int =
             puntos.append(None)
             continue
         p = {"x": round(x_de(i), 2), "y": round(y_de(v), 2), "valor": v, "i": i}
+        if fechas is not None:
+            p["fecha"] = fechas[i]
         puntos.append(p)
         actual.append(p)
     if len(actual) > 1:

@@ -1,59 +1,81 @@
 {% extends "base.html" %}
 {% from "_iconos.html" import icono %}
-{% from "_graficos.html" import linea, barras %}
+{% from "_graficos.html" import linea %}
+{% from "atleta/_registro_diario.html" import bienestar_diario, entrenamiento, molestias, carga_ua %}
 {% block title %}Mi evolución — {{ club.club_nombre }}{% endblock %}
 
 {% block barra %}
 <header class="barra">
     <div class="barra-izq">
         <h1>Mi evolución</h1>
-        <div class="sub">Últimas {{ serie|length }} semanas</div>
+        <div class="sub">{{ periodo.desde|fecha_corta }} al {{ periodo.hasta|fecha_corta }}</div>
     </div>
 </header>
 {% endblock %}
 
 {% block contenido %}
+
+<nav class="item-chips" aria-label="Período de evolución">
+    {% for dias in (7, 30, 90) %}
+    <a href="/mis-datos?dias={{ dias }}" class="btn btn-sm{% if periodo.dias == dias %} btn-primario{% endif %}"{% if periodo.dias == dias %} aria-current="page"{% endif %}>{{ dias }} días</a>
+    {% endfor %}
+</nav>
+
 <div class="kpis">
+    <div class="kpi"><div class="valor">{{ periodo.historial|length }}</div><div class="etiqueta">Partes diarios</div></div>
     <div class="kpi">
-        <div class="valor">{{ cargados }}</div>
-        <div class="etiqueta">Partes cargados</div>
-        <div class="detalle">de {{ serie|length }} semanas</div>
-    </div>
-    <div class="kpi {{ 'kpi-' ~ color_bienestar(promedio_bienestar) if promedio_bienestar else '' }}">
-        <div class="valor">{{ promedio_bienestar or '—' }}</div>
-        <div class="etiqueta">Bienestar promedio</div>
-        <div class="detalle">sobre {{ maximo }}</div>
+        <div class="valor">{{ periodo.mclean_promedio if periodo.mclean_promedio is not none else '—' }}</div>
+        <div class="etiqueta">Bienestar McLean</div><div class="detalle">suma promedio · escala 5–25</div>
     </div>
     <div class="kpi">
-        <div class="valor">{{ '%.1f'|format(promedio_sueno) if promedio_sueno else '—' }}</div>
-        <div class="etiqueta">Horas de sueño</div>
-        <div class="detalle">promedio por noche</div>
+        <div class="valor">{{ '%.1f'|format(periodo.sueno_promedio) if periodo.sueno_promedio is not none else '—' }}</div>
+        <div class="etiqueta">Horas de sueño</div><div class="detalle">promedio por noche registrada</div>
     </div>
-    <div class="kpi">
-        <div class="valor">{{ presentes }}</div>
-        <div class="etiqueta">Entrenamientos</div>
-        <div class="detalle">de {{ tomadas }} listas tomadas</div>
-    </div>
+    <div class="kpi"><div class="valor">{{ periodo.entrenaron }}</div><div class="etiqueta">Días con entrenamiento</div></div>
+    <div class="kpi"><div class="valor">{{ periodo.con_molestia }}</div><div class="etiqueta">Días con molestias</div></div>
 </div>
 
-<div class="seccion-titulo"><h2>Bienestar</h2></div>
-<div class="card"><div class="card-body">
-    {{ linea(grafico_bienestar, 'hace ' ~ serie|length ~ ' semanas', 'esta semana') }}
-</div></div>
+{% if periodo.graficos %}
+<div class="seccion-titulo"><h2>Tendencias diarias</h2></div>
+<p class="apunte">Los cortes indican días sin medición. La carga es el RPE diario por los minutos totales. Cada descanso declarado tiene carga cero.</p>
+{% for campo, nombre in [('mclean', 'Bienestar McLean (5–25)'), ('sueno', 'Horas de sueño'), ('carga', 'Carga diaria (UA)')] %}
+{% if campo in periodo.graficos %}
+<div class="card">
+    <div class="card-head"><h3>{{ nombre }}</h3></div>
+    <div class="card-body">{{ linea(periodo.graficos[campo], periodo.desde|fecha_corta, periodo.hasta|fecha_corta, rango=true, nombre=nombre) }}</div>
+</div>
+{% endif %}
+{% endfor %}
+{% endif %}
 
-<div class="seccion-titulo"><h2>Sueño y carga</h2></div>
+<div class="seccion-titulo"><h2>Historial diario</h2></div>
 <div class="card">
-    <div class="card-head"><h3>Horas de sueño</h3></div>
-    <div class="card-body">{{ linea(grafico_sueno) }}</div>
-</div>
-<div class="card">
-    <div class="card-head"><h3>Carga de entrenamiento</h3></div>
-    <div class="card-body">
-        {{ barras(grafico_carga) }}
-        <p class="apunte">Esfuerzo por minutos entrenados. Sirve para ver si estás
-            subiendo la carga de a poco o de golpe.</p>
+    {% if periodo.historial %}
+    <div class="tabla-scroll">
+        <table>
+            <thead><tr><th scope="col">Fecha</th><th scope="col">Bienestar</th><th scope="col">Sueño</th><th scope="col">Entrenamiento</th><th scope="col">Molestias</th><th scope="col">Carga diaria</th></tr></thead>
+            <tbody>
+                {% for fila in periodo.historial %}
+                {% set parte = fila.parte %}
+                <tr>
+                    <th scope="row"><time datetime="{{ parte.fecha.isoformat() }}">{{ parte.fecha|fecha_corta }}</time></th>
+                    <td>{{ bienestar_diario(fila) }}</td>
+                    <td>{{ '%.1f h'|format(parte.horas_sueno) }}</td>
+                    <td>{{ entrenamiento(parte) }}</td>
+                    <td>{{ molestias(parte) }}</td>
+                    <td>{{ carga_ua(fila) }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
     </div>
+    {% else %}
+    <div class="vacio">{{ icono('vacio') }}<p>No hay partes diarios en este período.</p></div>
+    {% endif %}
 </div>
+
+<div class="seccion-titulo"><h2>Mi asistencia</h2></div>
+<div class="card"><div class="card-body">{{ presentes }} presentes de {{ tomadas }} listas tomadas en total.</div></div>
 
 <div class="seccion-titulo"><h2>Mis marcas</h2></div>
 {% if resumen_pruebas %}
@@ -64,7 +86,7 @@
         <span class="chip chip-tartan">Mejor: {{ pruebas.formatear(r.clave, r.mejor) }}</span>
     </div>
     <div class="card-body">
-        {% if r.marcas|length > 1 %}{{ linea(r.grafico) }}{% endif %}
+        {% if r.marcas|length > 1 %}{{ linea(r.grafico, r.marcas[0].fecha|fecha_corta, r.marcas[-1].fecha|fecha_corta, nombre=r.nombre) }}{% endif %}
         <div class="tabla-scroll">
             <table>
                 <thead><tr><th>Fecha</th><th>Marca</th><th>Dónde</th></tr></thead>
@@ -88,34 +110,4 @@
 </div></div>
 {% endif %}
 
-<div class="seccion-titulo"><h2>Mis partes semanales</h2></div>
-<div class="card">
-    <div class="tabla-scroll">
-        <table>
-            <thead>
-            <tr>
-                <th>Semana</th><th class="num">Bienestar</th><th class="num">Sueño</th>
-                <th class="num">Carga</th><th>Molestias</th>
-            </tr>
-            </thead>
-            <tbody>
-            {% for f in serie|reverse %}
-            <tr>
-                <td>{{ f.semana|fecha_corta }}</td>
-                <td class="num">
-                    {% if f.bienestar %}
-                    <span class="chip chip-{{ color_bienestar(f.bienestar) }}">{{ f.bienestar }}</span>
-                    {% else %}<span class="tenue">—</span>{% endif %}
-                </td>
-                <td class="num">{{ ('%.1f h'|format(f.sueno)) if f.sueno else '—' }}</td>
-                <td class="num">{{ f.carga or '—' }}</td>
-                <td>{% if f.parte and f.parte.molestias %}
-                    <span class="chip chip-mal">{{ f.parte.molestia_zona }}</span>
-                    {% else %}<span class="tenue">—</span>{% endif %}</td>
-            </tr>
-            {% endfor %}
-            </tbody>
-        </table>
-    </div>
-</div>
 {% endblock %}

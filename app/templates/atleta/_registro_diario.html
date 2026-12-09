@@ -1,0 +1,40 @@
+{% macro bienestar_diario(fila) %}
+{% set parte = fila.parte %}
+{% if fila.mclean %}
+    McLean · {{ fila.mclean.suma }}/25
+{% else %}
+    Diario histórico · escala 1–10
+{% endif %}
+<details>
+    <summary>Ver respuestas</summary>
+    {% if fila.mclean %}
+    <div>Sueño {{ parte.mclean_sueno }}/5 · Fatiga {{ parte.mclean_fatiga }}/5 · Dolor muscular {{ parte.mclean_dolor_muscular }}/5 · Estrés {{ parte.mclean_estres }}/5 · Ánimo {{ parte.mclean_animo }}/5</div>
+    {% else %}
+    <div>Sueño {{ parte.sueno_calidad }}/10 · Fatiga {{ parte.fatiga }}/10 · Dolor muscular {{ parte.dolor_muscular }}/10 · Estrés {{ parte.estres }}/10 · Ánimo {{ parte.animo }}/10</div>
+    {% endif %}
+</details>
+{% endmacro %}
+
+{% macro entrenamiento(parte) -%}
+{% if parte.entreno_hoy -%}
+    Entrenó{% if parte.tipo_entrenamiento_diario %} · {{ {'aerobico': 'Aeróbico', 'lactico': 'Láctico', 'velocidad': 'Velocidad', 'fuerza': 'Fuerza'}[parte.tipo_entrenamiento_diario] }}{% endif %}
+    {% if parte.duracion_total_min is not none %} · {{ parte.duracion_total_min }} min{% endif %}
+    {% if parte.rpe_diario is not none %} · RPE {{ parte.rpe_diario }}/10{% endif %}
+{%- else -%}
+    Descanso
+{%- endif %}
+{%- endmacro %}
+
+{% macro molestias(parte) -%}
+{% if parte.hay_molestia -%}
+    Sí{% if parte.molestia_zona %} · {{ parte.molestia_zona|join(', ') }}{% endif %}
+    {% if parte.molestia_zona_otra %} · {{ parte.molestia_zona_otra }}{% endif %}
+    {% if parte.molestia_dolor is not none %} · dolor {{ parte.molestia_dolor }}/10{% endif %}
+{%- else -%}
+    Sin molestias
+{%- endif %}
+{%- endmacro %}
+
+{% macro carga_ua(fila) -%}
+    {{ fila.carga ~ ' UA' if fila.carga is not none else 'No calculada' }}
+{%- endmacro %}

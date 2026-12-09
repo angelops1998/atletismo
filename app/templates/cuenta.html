@@ -25,6 +25,13 @@
 </div>
 {% endif %}
 
+{% if user.role == 'atleta' and not obligatorio %}
+<div class="card"><div class="card-body">
+    <h2>{{ 'Falta tu parte de hoy' if parte_pendiente else 'Parte de hoy cargado' }}</h2>
+    <a class="btn btn-sm" href="/parte">{{ 'Cargar el parte de hoy' if parte_pendiente else 'Ver el parte de hoy' }}</a>
+</div></div>
+{% endif %}
+
 {% if errores %}
 <div class="aviso aviso-error" style="margin-bottom:14px">
     <ul>{% for e in errores %}<li>{{ e }}</li>{% endfor %}</ul>
