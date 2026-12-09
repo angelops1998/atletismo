@@ -1,7 +1,8 @@
 """Tomar lista de un día de entrenamiento."""
-from datetime import date, timedelta
-from fastapi import APIRouter, Depends, Request
+from datetime import timedelta
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..templates_config import templates
@@ -10,6 +11,7 @@ from ..auth import get_current_profesor
 from ..models.user import User
 from ..models.asistencia import Asistencia, ESTADOS
 from ..tiempo import hoy
+from ..services.fechas_registro import entero_consulta, estado_fecha, fecha_consulta
 
 router = APIRouter(prefix="/asistencia", tags=["asistencia"])
 
@@ -25,16 +27,17 @@ async def lista(request: Request, fecha: str | None = None,
     quién falta, y para eso hay que ver a todos.
     """
     user = get_current_profesor(request, db)
+    hoy_local = hoy()
     try:
-        dia = date.fromisoformat(fecha) if fecha else hoy()
-    except ValueError:
-        dia = hoy()
+        dia = fecha_consulta(fecha, "fecha") or hoy_local
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
-    atletas = (db.query(User)
-               .filter(User.role == "atleta", User.is_active.is_(True))
-               .order_by(User.full_name, User.username).all())
     marcadas = {a.atleta_id: a for a in db.query(Asistencia)
                 .filter(Asistencia.fecha == dia).all()}
+    atletas = (db.query(User)
+               .filter(User.role == "atleta", User.is_active.is_(True) | User.id.in_(marcadas))
+               .order_by(User.full_name, User.username).all())
 
     # Cuánto vino cada uno en el último mes: un atleta que baja la asistencia
     # normalmente está por dejar el club, y conviene llamarlo antes de que se vaya.
@@ -51,8 +54,10 @@ async def lista(request: Request, fecha: str | None = None,
     filas = []
     for a in atletas:
         presentes, tomadas = conteo.get(a.id, [0, 0])
+        estado_dia = estado_fecha(a, dia, hoy_local)
         filas.append({
-            "atleta": a,
+            "atleta": a, "estado_dia": estado_dia,
+            "editable": estado_dia in ("aplicable", "alta_desconocida"),
             "estado": marcadas[a.id].estado if a.id in marcadas else None,
             "presentes": presentes,
             "tomadas": tomadas,
@@ -62,8 +67,8 @@ async def lista(request: Request, fecha: str | None = None,
     return templates.TemplateResponse(request, "panel/asistencia.html", {
         "user": user, "dia": dia, "filas": filas, "estados": ESTADOS,
         "anterior": dia - timedelta(days=1), "siguiente": dia + timedelta(days=1),
-        "es_hoy": dia == hoy(),
-        "tomadas_hoy": len(marcadas),
+        "es_hoy": dia == hoy_local,
+        "fecha_futura": dia > hoy_local,
         "guardado": request.query_params.get("ok") == "1",
     })
 
@@ -78,42 +83,48 @@ async def guardar(request: Request, db: Session = Depends(get_db)):
     """
     get_current_profesor(request, db)
     form = await request.form()
+    hoy_local = hoy()
     try:
-        dia = date.fromisoformat(str(form.get("fecha", "")))
-    except ValueError:
-        dia = hoy()
+        fechas = form.getlist("fecha")
+        dia = fecha_consulta(fechas[0], "fecha") if len(fechas) == 1 else None
+        if dia is None or dia > hoy_local:
+            raise ValueError("Elegí una fecha válida y no futura para tomar lista.")
+        cambios = {}
+        for clave, valor in form.multi_items():
+            if clave in ("fecha", "csrf_token"):
+                continue
+            if not clave.startswith("estado_"):
+                raise ValueError("Campo de asistencia inválido.")
+            atleta_id = entero_consulta(clave.removeprefix("estado_"), "atleta")
+            if atleta_id in cambios or valor not in (*ESTADOS, ""):
+                raise ValueError("Hay estados de asistencia inválidos o repetidos.")
+            cambios[atleta_id] = valor
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    # Serializa escrituras de una lista y cambios concurrentes del padrón.
+    atletas = (db.query(User).filter(User.id.in_(cambios), User.role == "atleta")
+               .order_by(User.id).populate_existing().with_for_update().all())
+    if len(atletas) != len(cambios) or any(
+        estado_fecha(a, dia, hoy_local) not in ("aplicable", "alta_desconocida") for a in atletas
+    ):
+        db.rollback()
+        raise HTTPException(status_code=422, detail="La lista contiene atletas no habilitados para esa fecha.")
 
     existentes = {a.atleta_id: a for a in db.query(Asistencia)
-                  .filter(Asistencia.fecha == dia).all()}
-
-    # El mismo padrón que arma la pantalla del GET. Sin cotejar contra él, lo que
-    # viniera en un campo "estado_<id>" entraba a la tabla tal cual: la clave
-    # foránea frena los ids inexistentes, pero no el del propio profesor ni el de
-    # un atleta dado de baja, que no tienen por qué estar en una lista.
-    validos = {fila[0] for fila in db.query(User.id)
-               .filter(User.role == "atleta", User.is_active.is_(True)).all()}
-
-    for clave, valor in form.multi_items():
-        if not clave.startswith("estado_"):
-            continue
-        try:
-            atleta_id = int(clave.removeprefix("estado_"))
-        except ValueError:
-            continue
-        if atleta_id not in validos:
-            continue
-
+                  .filter(Asistencia.fecha == dia, Asistencia.atleta_id.in_(cambios)).all()}
+    for atleta_id, valor in cambios.items():
         registro = existentes.get(atleta_id)
-        if valor not in ESTADOS:
-            # "Sin marcar" borra la fila: es distinto de "ausente". Un día que el
-            # profesor no tomó lista no puede contar como faltas de todos.
+        if valor == "":
             if registro:
                 db.delete(registro)
-            continue
-        if registro:
+        elif registro:
             registro.estado = valor
         else:
             db.add(Asistencia(atleta_id=atleta_id, fecha=dia, estado=valor))
-
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="La lista cambió. Recargala e intentá de nuevo.") from exc
     return RedirectResponse(url=f"/asistencia?fecha={dia.isoformat()}&ok=1", status_code=302)

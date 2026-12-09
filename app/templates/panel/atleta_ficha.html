@@ -24,13 +24,7 @@
 {% block contenido %}
 <a href="/atletas" class="volver">{{ icono('flecha-izq') }} Todos los atletas</a>
 
-{% if password_nueva %}
-<div class="aviso aviso-atencion aviso-separado">
-    <strong>Contraseña provisoria: {{ password_nueva }}</strong><br>
-    Dictásela ahora: no se vuelve a mostrar. La app le va a pedir que la cambie
-    cuando entre.
-</div>
-{% endif %}
+
 
 {% if not atleta.is_active %}
 <div class="aviso aviso-info aviso-separado">

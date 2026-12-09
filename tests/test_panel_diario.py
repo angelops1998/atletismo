@@ -39,8 +39,8 @@ def agregar_estructura(db, parte, **campos):
 def test_panel_cuenta_partes_diarios_de_la_fecha_y_no_partes_semanales(client, db):
     profe = crear_usuario(db, username="profe", role="profesor")
     uno = crear_usuario(db, username="uno", full_name="Atleta Uno")
-    dos = crear_usuario(db, username="dos", full_name="Atleta Dos")
     dia = date(2026, 11, 14)
+    dos = crear_usuario(db, username="dos", full_name="Atleta Dos", fecha_alta=dia)
     crear_parte(db, dos.id, date(2026, 11, 9))
     crear_reporte(db, uno.id, dia, entreno_hoy=False)
     db.commit()
@@ -76,8 +76,8 @@ def test_dashboard_muestra_detalle_de_molestia_sintomas_y_link_al_perfil(client,
 def test_roster_usa_estado_diario_y_mantiene_estado_financiero(client, db):
     profe = crear_usuario(db, username="profe", role="profesor")
     uno = crear_usuario(db, username="uno", full_name="Atleta Uno")
-    dos = crear_usuario(db, username="dos", full_name="Atleta Dos")
     dia = date(2026, 11, 14)
+    dos = crear_usuario(db, username="dos", full_name="Atleta Dos", fecha_alta=dia)
     crear_parte(db, dos.id, date(2026, 11, 9))
     crear_reporte(db, uno.id, dia, sueno_calidad=10, fatiga=1,
                   hay_molestia=True, molestia_zona=["pantorrillas"],

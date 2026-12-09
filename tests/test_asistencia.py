@@ -76,9 +76,7 @@ class TestSoloElPadron:
         tomar_lista(client, **{f"estado_{baja.id}": "presente"})
         assert db.query(Asistencia).count() == 0
 
-    def test_un_id_inexistente_no_rompe_la_lista(self, client, db):
-        """El resto de la lista se tiene que guardar igual: el profesor está en la
-        pista y no puede perder los treinta estados por un campo raro."""
+    def test_un_id_inexistente_rechaza_la_lista_completa(self, client, db):
         profe = crear_usuario(db, username="profe", role="profesor")
         atleta = crear_usuario(db, username="uno")
         entrar(client, profe)
@@ -86,8 +84,8 @@ class TestSoloElPadron:
         r = tomar_lista(client, **{"estado_999999": "presente",
                                    "estado_abc": "presente",
                                    f"estado_{atleta.id}": "presente"})
-        assert r.status_code == 302
-        assert [a.atleta_id for a in db.query(Asistencia).all()] == [atleta.id]
+        assert r.status_code == 422
+        assert db.query(Asistencia).count() == 0
 
 
 class TestQuienTomaLista:
@@ -100,10 +98,10 @@ class TestQuienTomaLista:
 
 
 class TestPantalla:
-    def test_una_fecha_ilegible_cae_en_hoy(self, client, db):
+    def test_una_fecha_ilegible_se_rechaza(self, client, db):
         profe = crear_usuario(db, username="profe", role="profesor")
         entrar(client, profe)
-        assert client.get("/asistencia?fecha=basura").status_code == 200
+        assert client.get("/asistencia?fecha=basura").status_code == 422
 
     def test_muestra_el_padron_entero(self, client, db):
         """Tomar lista es marcar quién falta, y para eso hay que ver a todos."""

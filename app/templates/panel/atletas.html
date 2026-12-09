@@ -71,6 +71,7 @@
                         <option value="pendiente" {{ 'selected' if estado_parte == 'pendiente' }}>Sin parte (pendiente)</option>
                         <option value="entreno" {{ 'selected' if estado_parte == 'entreno' }}>Entrenó</option>
                         <option value="descanso" {{ 'selected' if estado_parte == 'descanso' }}>Descanso (0 UA)</option>
+                        <option value="alta_desconocida" {{ 'selected' if estado_parte == 'alta_desconocida' }}>Alta desconocida</option>
                         <option value="no_aplica" {{ 'selected' if estado_parte == 'no_aplica' }}>No aplica (baja / alta / futura)</option>
                     </select>
                 </div>
@@ -130,6 +131,8 @@
                     {% if f.parte %}
                         {{ indicador('Parte enviado · ' ~ (f.parte.fecha|fecha_corta), 'ok') }}
                         {% if f.pre_alta %}{{ indicador('Anterior al alta', 'info') }}{% endif %}
+                        {% if f.estado_periodo == 'futura' %}{{ indicador('Fecha futura · dato registrado', 'info') }}{% endif %}
+                        {% if not f.atleta.is_active %}{{ indicador('Baja actual · dato registrado', 'info') }}{% endif %}
                         {{ bienestar_diario(f.parte) }}
                         {{ indicador('Entrenó' if f.parte.entreno_hoy else 'No entrenó · 0 UA', 'info' if not f.parte.entreno_hoy else '') }}
                         {% if f.parte.hay_molestia %}
@@ -140,6 +143,8 @@
                         {{ indicador('Fecha futura · no aplica', 'info') }}
                     {% elif f.estado_diario == 'pre_alta' %}
                         {{ indicador('No aplica (alta ' ~ (f.atleta.fecha_alta|fecha_corta) ~ ')', 'info') }}
+                    {% elif f.estado_diario == 'alta_desconocida' %}
+                        {{ indicador('Sin parte · alta desconocida', 'info') }}
                     {% elif f.estado_diario == 'baja' %}
                         {{ indicador('Baja · no exigible', '') }}
                     {% else %}

@@ -12,6 +12,7 @@ from ..models.asistencia import Asistencia
 from ..models.marca import Marca
 from ..services import cobranza, evolucion_atleta, pruebas, resumen_marcas, seguimiento_diario
 from ..tiempo import hoy
+from ..services.fechas_registro import estado_fecha
 
 router = APIRouter(tags=["panel"])
 
@@ -32,7 +33,12 @@ async def panel(request: Request, db: Session = Depends(get_db)):
     atletas_por_id = {a.id: a for a in atletas}
     reportes = seguimiento_diario.reportes_de_fecha(db, fecha, [a.id for a in atletas])
     por_atleta = {r.atleta_id: r for r in reportes}
-    sin_cargar = [] if es_fecha_futura else [a for a in atletas if a.id not in por_atleta]
+    sin_cargar = [a for a in atletas
+                  if a.id not in por_atleta and estado_fecha(a, fecha, hoy_local) == "aplicable"]
+    sin_cargar_alta_desconocida = sum(
+        a.id not in por_atleta and estado_fecha(a, fecha, hoy_local) == "alta_desconocida"
+        for a in atletas
+    )
     con_alerta = sorted(
         (r for r in reportes if r.hay_molestia or r.sintomas_enfermedad),
         key=lambda r: (
@@ -61,6 +67,7 @@ async def panel(request: Request, db: Session = Depends(get_db)):
         "atletas_por_id": atletas_por_id,
         "cargados": len(reportes),
         "sin_cargar": sin_cargar,
+        "sin_cargar_alta_desconocida": sin_cargar_alta_desconocida,
         "con_alerta": con_alerta,
         "con_molestias": sum(1 for r in reportes if r.hay_molestia),
         "con_sintomas": sum(1 for r in reportes if r.sintomas_enfermedad),
@@ -78,6 +85,7 @@ async def inicio(request: Request, db: Session = Depends(get_db)):
 
     fecha = hoy()
     parte = evolucion_atleta.parte_de_hoy(db, user.id, fecha=fecha)
+    habilitado = estado_fecha(user, fecha, fecha) != "pre_alta"
     reciente = evolucion_atleta.resumen(db, user.id, fecha, dias=7)
     estado = cobranza.estado_cuenta(db, user)
 
@@ -95,7 +103,8 @@ async def inicio(request: Request, db: Session = Depends(get_db)):
         "estado_cuenta": estado,
         "marcas": ultimas_marcas,
         "pruebas": pruebas,
-        "parte_pendiente": parte is None,
+        "parte_habilitado": habilitado,
+        "parte_pendiente": habilitado and parte is None,
         "password_cambiada": request.query_params.get("password") == "1",
     })
 
@@ -120,7 +129,8 @@ async def mis_datos(request: Request, db: Session = Depends(get_db), dias: str =
     return templates.TemplateResponse(request, "atleta/mis_datos.html", {
         "user": user,
         "periodo": periodo,
-        "parte_pendiente": evolucion_atleta.parte_de_hoy(db, user.id, fecha=fecha) is None,
+        "parte_pendiente": estado_fecha(user, fecha, fecha) != "pre_alta"
+        and evolucion_atleta.parte_de_hoy(db, user.id, fecha=fecha) is None,
         "presentes": sum(1 for a in asistencias if a.estado == "presente"),
         "tomadas": len(asistencias),
         "resumen_pruebas": resumen_pruebas,

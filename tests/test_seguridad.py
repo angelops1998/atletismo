@@ -110,7 +110,7 @@ class TestSesion:
         entrar(client, profe)
         token = con_csrf(client, f"/atletas/{atleta.id}")
         assert client.post(f"/atletas/{atleta.id}/password", data={"csrf_token": token},
-                           follow_redirects=False).status_code == 302
+                           follow_redirects=False).status_code == 200
 
         client.cookies.clear()
         client.cookies.set("access_token", sesion_del_atleta)
@@ -125,16 +125,17 @@ class TestSesion:
         token = con_csrf(client, f"/atletas/{atleta.id}")
         r = client.post(f"/atletas/{atleta.id}/password", data={"csrf_token": token},
                         follow_redirects=False)
-        assert r.headers["location"] == f"/atletas/{atleta.id}"
-        assert "alta=" not in r.headers["location"]
-        assert "HttpOnly" in r.headers["set-cookie"]
+        assert r.status_code == 200
+        assert "location" not in r.headers
+        assert "password_provisoria=" not in r.headers.get("set-cookie", "")
+        assert "no-store" in r.headers["cache-control"]
 
     def test_la_provisoria_se_muestra_una_sola_vez(self, client, profe, atleta):
         entrar(client, profe)
         token = con_csrf(client, f"/atletas/{atleta.id}")
-        client.post(f"/atletas/{atleta.id}/password", data={"csrf_token": token},
-                    follow_redirects=False)
-        assert "Contraseña provisoria" in client.get(f"/atletas/{atleta.id}").text
+        r = client.post(f"/atletas/{atleta.id}/password", data={"csrf_token": token},
+                        follow_redirects=False)
+        assert "Contraseña provisoria" in r.text
         assert "Contraseña provisoria" not in client.get(f"/atletas/{atleta.id}").text
 
 

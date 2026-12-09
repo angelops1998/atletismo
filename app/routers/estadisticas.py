@@ -10,6 +10,7 @@ from ..database import get_db
 from ..auth import get_current_profesor
 from ..services import grafico, seguimiento_diario
 from ..tiempo import hoy
+from ..services.fechas_registro import completar_rango, entero_consulta
 
 router = APIRouter(prefix="/estadisticas", tags=["estadisticas"])
 
@@ -29,21 +30,23 @@ async def estadisticas(request: Request, db: Session = Depends(get_db)):
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
-    if not desde_param and not hasta_param:
-        dias_activos = int(dias_param) if dias_param in ("7", "30", "90") else 30
-        desde = hoy_local - timedelta(days=dias_activos - 1)
-        hasta = hoy_local
-    else:
-        dias_activos = None
-        desde = desde_param or (hoy_local - timedelta(days=29))
-        hasta = hasta_param or hoy_local
-
-    if desde > hasta:
-        raise HTTPException(status_code=422, detail="La fecha inicial no puede ser posterior a la final.")
-
     categoria = (params.get("categoria") or "").strip()
-    atleta_raw = (params.get("atleta_id") or "").strip()
-    atleta_id = int(atleta_raw) if atleta_raw.isdigit() else None
+    atleta_raw = params.get("atleta_id")
+    comparar_raw = params.getlist("comparar")
+    try:
+        if dias_param not in ("", "7", "30", "90") or len(categoria) > 40 or len(comparar_raw) > 32:
+            raise ValueError("Hay filtros estadísticos fuera del rango permitido.")
+        if not desde_param and not hasta_param:
+            dias_activos = int(dias_param or "30")
+            desde = hoy_local - timedelta(days=dias_activos - 1)
+            hasta = hoy_local
+        else:
+            dias_activos = None
+            desde, hasta = completar_rango(desde_param, hasta_param, hoy_local)
+        atleta_id = entero_consulta(atleta_raw, "atleta") if atleta_raw not in (None, "") else None
+        candidatos = [entero_consulta(raw, "comparar") for raw in comparar_raw if raw]
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     todos_atletas = seguimiento_diario.seleccionar_atletas(db)
     por_id = {a.id: a for a in todos_atletas}
@@ -64,14 +67,7 @@ async def estadisticas(request: Request, db: Session = Depends(get_db)):
         reportes, atletas_filtrados, desde, hasta)
 
     # Comparación de hasta 4 atletas con período, escala y unidad comunes
-    comparar_ids: list[int] = []
-    vistos: set[int] = set()
-    for raw_id in params.getlist("comparar"):
-        if raw_id.isdigit():
-            aid = int(raw_id)
-            if aid in por_id and aid not in vistos:
-                comparar_ids.append(aid)
-                vistos.add(aid)
+    comparar_ids = [aid for aid in dict.fromkeys(candidatos) if aid in por_id]
     error_comparacion = None
     if len(comparar_ids) > 4:
         error_comparacion = "Podés comparar hasta 4 atletas por vez; se muestran los primeros 4."

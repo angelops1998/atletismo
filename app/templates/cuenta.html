@@ -33,6 +33,17 @@
 </div>
 {% endif %}
 
+{% if user.role == 'atleta' and not obligatorio %}
+{% call tarjeta('Parte de hoy') %}
+    {% if user.fecha_alta and fecha_parte < user.fecha_alta %}
+    <p>El parte se habilita a partir del {{ user.fecha_alta|fecha }}.</p>
+    {% else %}
+    <p>{{ 'Falta tu parte de hoy' if parte_pendiente else 'Parte de hoy cargado' }}</p>
+    <a class="btn btn-sm" href="/parte">{{ 'Cargar el parte de hoy' if parte_pendiente else 'Ver el parte de hoy' }}</a>
+    {% endif %}
+{% endcall %}
+{% endif %}
+
 {% call tarjeta('Cambiar la contraseña') %}
 <form method="post" action="/cuenta" class="bloque-pila">
     {{ csrf_input(request) }}

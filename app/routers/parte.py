@@ -21,6 +21,7 @@ from ..services.parte_diaria_tokens import (
 )
 from ..templates_config import templates
 from ..tiempo import hoy, lunes_actual, lunes_de
+from ..services.fechas_registro import estado_fecha
 
 router = APIRouter(prefix="/parte", tags=["parte"])
 
@@ -104,10 +105,13 @@ class FormParseError(ValueError):
 
 
 def _mmss_seconds(raw: str, *, name: str) -> int:
-    match = re.fullmatch(r"(\d{2,3}):(\d{2})", (raw or "").strip())
+    match = re.fullmatch(r"([0-9]{2,4}):([0-9]{2})", (raw or "").strip())
     if not match or int(match.group(2)) > 59:
         raise FormParseError(f"{name}: ingresá minutos y segundos como MM:SS (ejemplo 01:30).")
-    return int(match.group(1)) * 60 + int(match.group(2))
+    segundos = int(match.group(1)) * 60 + int(match.group(2))
+    if segundos > 86400:
+        raise FormParseError(f"{name}: el tiempo no puede superar 24 horas.")
+    return segundos
 
 
 def _parse_positive_int(raw: str, *, name: str) -> int:
@@ -237,18 +241,18 @@ def _session_payload(form) -> tuple:
         "dolor_muscular": form.get("dolor_muscular", ""),
         "estres": form.get("estres", ""),
         "animo": form.get("animo", ""),
-        "hay_molestia": _parse_bool(form.get("hay_molestia")),
+        "hay_molestia": form.get("hay_molestia"),
         "molestia_zona": _parse_zonas(form.get("molestia_zona", "")),
         "molestia_zona_otra": form.get("molestia_zona_otra", ""),
         "molestia_dolor": form.get("molestia_dolor", ""),
         "afecta_entrenamiento": form.get("afecta_entrenamiento", ""),
-        "sintomas_enfermedad": _parse_bool(form.get("sintomas_enfermedad")),
+        "sintomas_enfermedad": form.get("sintomas_enfermedad"),
         "detalle_sintomas": form.get("detalle_sintomas", ""),
         "comentarios": form.get("comentarios", ""),
-        "entreno_hoy": _parse_bool(form.get("entreno_hoy")),
+        "entreno_hoy": form.get("entreno_hoy"),
         "sessions": raw,
     }
-    if payload["entreno_hoy"]:
+    if _parse_bool(payload["entreno_hoy"]):
         principal = {"estructura_tipo": form.get("estructura_tipo", "")}
         for field in ("series", "repeticiones_por_serie", "distancia_m"):
             try:
@@ -346,14 +350,14 @@ def _render_mclean(request, user, parte, *, form=None, errors=None, message=None
     }, status_code=status_code)
 
 
-def _parse_mclean_form(form, parte):
+def _parse_mclean_form(form):
     errors = []
     payload = {name: form.get(name, "") for name, _, _ in MCLEAN_ITEMS}
     payload.update({name: form.get(name, "") for name in (
         "horas_sueno", "molestia_zona_otra", "molestia_dolor", "afecta_entrenamiento", "detalle_sintomas", "comentarios")})
     payload.update(version_cuestionario="mclean_1_5", molestia_zona=_parse_zonas(form.get("molestia_zona", "")))
     for name in ("hay_molestia", "sintomas_enfermedad", "entreno_hoy"):
-        payload[name] = _parse_bool(form.get(name))
+        payload[name] = form.get(name)
     payload["duracion_total_min"] = form.get("duracion_total_min", "")
     payload["rpe_diario"] = form.get("rpe_diario", "")
     payload["tipo_entrenamiento_diario"] = form.get("tipo_entrenamiento_diario", "")
@@ -370,6 +374,8 @@ async def formulario(request: Request, db: Session = Depends(get_db)):
     _athlete_required(user)
 
     target_date = hoy()
+    if estado_fecha(user, target_date, target_date) == "pre_alta":
+        raise HTTPException(status_code=403, detail="El parte se habilita a partir de tu fecha de alta.")
     parte, edit_token, discard_token = pd.get_today_state(db, user.id, target_date)
 
     if not _es_parte_historico(parte):
@@ -387,10 +393,16 @@ async def guardar(
     _athlete_required(user)
 
     target_date = hoy()
+    if estado_fecha(user, target_date, target_date) == "pre_alta":
+        raise HTTPException(status_code=403, detail="El parte se habilita a partir de tu fecha de alta.")
     form = await request.form()
     parte, edit_token, discard_token = pd.get_today_state(db, user.id, target_date)
+    campos_repetibles = {"sesion_id", "sesion_tipo", "sesion_minutos", "sesion_rpe",
+                         "sesion_comentarios", "sesion_orden", "sessions", "delete_session_ids"}
+    if any(len(form.getlist(campo)) > 1 for campo in form if campo not in campos_repetibles):
+        raise HTTPException(status_code=422, detail="El formulario contiene campos repetidos.")
     if not _es_parte_historico(parte):
-        payload, delete_ids, parse_errors = _parse_mclean_form(form, parte)
+        payload, delete_ids, parse_errors = _parse_mclean_form(form)
         original_token = form.get("edit_state_token") or ""
         review_token = form.get("review_token") or ""
         if parse_errors:

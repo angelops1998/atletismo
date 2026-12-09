@@ -1,14 +1,13 @@
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
-from fastapi.exceptions import HTTPException
+from fastapi.exceptions import HTTPException, RequestValidationError
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.datastructures import MutableHeaders
 from pathlib import Path
 import secrets
-import re
 
 from .routers import (publico, auth as auth_router, panel, parte, atletas, pagos,
                       asistencia, marcas, estadisticas, cuenta)
@@ -60,33 +59,15 @@ class CSRFMiddleware(BaseHTTPMiddleware):
             existente = headers.get("cookie", "")
             headers["cookie"] = (existente + "; " if existente else "") + f"csrf_token={nueva_cookie}"
 
-        # La validación se decide por el MÉTODO, no por el content-type. Cuando
-        # dependía del content-type, mandar el mismo POST con "application/json"
-        # salteaba el control entero y llegaba al handler: los endpoints cuyos
-        # campos de formulario tienen todos valor por defecto (borrar un pago,
-        # resetear una contraseña, dar de baja a un atleta) se ejecutaban igual.
-        content_type = request.headers.get("content-type", "")
         if request.method in _METODOS_INSEGUROS:
-            body = await request.body()
-
-            async def receive():
-                return {"type": "http.request", "body": body, "more_body": False}
-            request._receive = receive
-
-            # Si el cuerpo no es un formulario no hay de dónde sacar el token, y
-            # queda en "" -> 403. Es lo correcto: la app no recibe otra cosa.
-            form_token = ""
-            if "application/x-www-form-urlencoded" in content_type:
-                from urllib.parse import parse_qs
-                parsed = parse_qs(body.decode("utf-8", errors="replace"))
-                form_token = parsed.get("csrf_token", [""])[0]
-            elif "multipart/form-data" in content_type:
-                decoded = body.decode("utf-8", errors="replace")
-                m = re.search(r'name="csrf_token"\r\n\r\n([^\r\n]+)', decoded)
-                form_token = m.group(1) if m else ""
-
+            tipo = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
             try:
-                validate_csrf(request, form_token)
+                if tipo not in ("application/x-www-form-urlencoded", "multipart/form-data"):
+                    raise HTTPException(status_code=403)
+                await request.body()
+                async with request.form(max_files=0) as form:
+                    tokens = form.getlist("csrf_token")
+                    validate_csrf(request, tokens[0] if len(tokens) == 1 else "")
             except HTTPException:
                 return _templates.TemplateResponse(request, "403.html", {}, status_code=403)
 
@@ -103,16 +84,13 @@ _SESION_EXENTA = {"/auth/login", "/auth/logout"}
 
 
 class SesionDeslizanteMiddleware(BaseHTTPMiddleware):
-    """Corre el vencimiento de la sesión en cada visita.
-
-    El atleta entra una vez por semana desde el celular: con un vencimiento fijo
-    se le cortaría la sesión entre parte y parte, y el que tiene que volver a
-    tipear la contraseña simplemente no carga el parte.
-    """
+    """Renueva una sesión validada, conservando una cookie recién emitida."""
     async def dispatch(self, request: Request, call_next):
         response = await call_next(request)
         token = request.cookies.get("access_token")
-        if token and request.url.path not in _SESION_EXENTA:
+        emitida = any(cookie.startswith("access_token=") for cookie in response.headers.getlist("set-cookie"))
+        if (token and request.url.path not in _SESION_EXENTA and not emitida
+                and response.status_code < 400 and getattr(request.state, "sesion_autenticada", False)):
             nuevo = refrescar_token(token)
             if nuevo:
                 set_auth_cookie(response, nuevo)
@@ -150,7 +128,12 @@ _CABECERAS = {
 
 class CabecerasSeguridadMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
-        response = await call_next(request)
+        if len(request.scope.get("query_string", b"")) > 8192:
+            response = JSONResponse({"detail": "La consulta supera el tamaño permitido."}, status_code=414)
+        else:
+            response = await call_next(request)
+        if not request.url.path.startswith("/static/"):
+            response.headers["Cache-Control"] = "private, no-store"
         for nombre, valor in _CABECERAS.items():
             response.headers.setdefault(nombre, valor)
         return response
@@ -167,6 +150,11 @@ async def no_autenticado(request: Request, exc: NotAuthenticatedException):
 @app.exception_handler(DebeCambiarPassword)
 async def debe_cambiar_password(request: Request, exc: DebeCambiarPassword):
     return RedirectResponse(url="/cuenta?cambiar=1", status_code=302)
+
+
+@app.exception_handler(RequestValidationError)
+async def datos_invalidos(_request: Request, _exc: RequestValidationError):
+    return JSONResponse({"detail": "Hay campos de la solicitud inválidos."}, status_code=422)
 
 
 @app.exception_handler(404)
@@ -190,7 +178,8 @@ async def error_interno(request: Request, exc: Exception):
     respuesta, así que el traceback sigue apareciendo entero en el log del
     servicio: esto cambia lo que ve la persona, no lo que se registra.
     """
-    return _templates.TemplateResponse(request, "500.html", {}, status_code=500)
+    return _templates.TemplateResponse(request, "500.html", {}, status_code=500,
+                                       headers={"Cache-Control": "private, no-store"})
 
 
 # Ruta absoluta: el directorio de trabajo lo fija el proceso que arranca la app

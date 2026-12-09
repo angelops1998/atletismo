@@ -12,6 +12,7 @@ from ..models.parte_diaria import ParteDiaria
 from ..models.sesion_entrenamiento import SesionEntrenamiento
 from ..models.user import User
 from ..tiempo import hoy
+from .fechas_registro import fecha_consulta as parsear_fecha_filtro
 from .carga_interna import carga_medida, resumen_carga, total_completo
 from . import grafico
 
@@ -119,18 +120,6 @@ def resumen_sesiones(sesiones):
             "carga_promedio": round(mean(s.carga_sesion for s in items), 1) if n else None,
         }
     return grupos
-
-
-def parsear_fecha_filtro(valor: str | None, nombre: str) -> date | None:
-    if not valor:
-        return None
-    try:
-        parsed = date.fromisoformat(valor)
-    except (TypeError, ValueError) as exc:
-        raise ValueError(f"La fecha «{nombre}» no es válida.") from exc
-    if parsed.isoformat() != valor:
-        raise ValueError(f"La fecha «{nombre}» debe usar AAAA-MM-DD.")
-    return parsed
 
 
 def reportes_de_fecha(db: Session, dia: date, atleta_ids: list[int] | None = None) -> list[ParteDiaria]:
@@ -434,7 +423,7 @@ def resumen_reportes(reportes: list[ParteDiaria], atletas: list[User], desde: da
         "rpe_diario_promedio": indicadores["rpe_diario_promedio"],
         "rpe_diario_registrados": indicadores["rpe_diario_registrados"],
         "rpe_diario_sin_registro": indicadores["rpe_diario_sin_registro"],
-        "tipos_diarios": Counter(r.tipo_entrenamiento_diario for r in reportes if r.tipo_entrenamiento_diario),
+        "tipos_diarios": Counter(r.tipo_entrenamiento_diario for r in reportes if r.entreno_hoy and r.tipo_entrenamiento_diario),
         "sesiones": {"cantidad": len(sesiones), "por_tipo": resumen_sesiones(sesiones),
                      "tipos_realizados": Counter(s.tipo_entrenamiento for s in sesiones)},
         "sesiones_descanso": {"cantidad": len(sesiones_descanso), "por_tipo": resumen_sesiones(sesiones_descanso)},

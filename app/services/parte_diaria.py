@@ -19,6 +19,8 @@ from typing import Any, Iterable, Optional
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
+from ..models.user import User
+from .fechas_registro import estado_fecha
 from sqlalchemy.orm import Session, selectinload
 from sqlalchemy.orm.exc import StaleDataError
 
@@ -124,10 +126,14 @@ def _to_int(value: Any, *, name: str, min_v: int, max_v: int, required: bool) ->
                 raise DomainValidationError([f"{name} inválido."])
             if not d.is_finite() or d != d.to_integral_value():
                 raise DomainValidationError([f"{name} debe ser un número entero."])
+            if not min_v <= d <= max_v:
+                raise DomainValidationError([f"{name} fuera de rango ({min_v}-{max_v})."])
             n = int(d)
     elif isinstance(value, Decimal):
         if not value.is_finite() or value != value.to_integral_value():
             raise DomainValidationError([f"{name} debe ser un número entero."])
+        if not min_v <= value <= max_v:
+            raise DomainValidationError([f"{name} fuera de rango ({min_v}-{max_v})."])
         n = int(value)
     else:
         raise DomainValidationError([f"{name} inválido."])
@@ -149,8 +155,10 @@ def _to_decimal(value: Any, *, name: str, min_v: Decimal, max_v: Decimal, requir
         raise DomainValidationError([f"{name} inválido."])
     if d < min_v or d > max_v:
         raise DomainValidationError([f"{name} fuera de rango ({min_v}-{max_v})."])
-    # Normalize to 1 decimal place for Numeric(4,1) compatibility.
-    return d.quantize(Decimal("0.1"))
+    exacto = d.quantize(Decimal("0.1"))
+    if exacto != d:
+        raise DomainValidationError([f"{name} admite como máximo una cifra decimal."])
+    return exacto
 
 
 def _to_bool(value: Any, *, name: str = "valor", required: bool = False, default: bool = False) -> bool:
@@ -183,8 +191,8 @@ def _to_text(value: Any, *, max_len: Optional[int] = None) -> Optional[str]:
     s = str(value).strip()
     if not s:
         return None
-    if max_len is not None:
-        s = s[:max_len]
+    if max_len is not None and len(s) > max_len:
+        raise DomainValidationError([f"El texto supera el límite de {max_len} caracteres."])
     return s
 
 
@@ -200,7 +208,7 @@ def normalize_molestia_zona(zonas: Any) -> list[str]:
     clean = sorted(set(items))
     invalid = [z for z in clean if z not in MOLESTIA_ZONAS_SET]
     if invalid:
-        raise DomainValidationError([f"Zona(s) de molestia inválida(s): {', '.join(invalid)}."])
+        raise DomainValidationError(["Hay zonas de molestia inválidas."])
     return clean
 
 
@@ -260,13 +268,11 @@ def validate_principal_workout(raw: Any, *, entreno_hoy: bool) -> Optional[dict[
     errors = []
     for field in fields:
         try:
-            value = int(raw.get(field))
-            minimum = 0 if field.endswith("_s") else 1
-            if str(raw.get(field)).strip() != str(value) or value < minimum or value > 86400:
-                raise ValueError
-            out[field] = value
-        except (TypeError, ValueError):
-            errors.append(f"{field}: ingresá un entero válido dentro del rango permitido.")
+            es_tiempo = field.endswith("_s")
+            out[field] = _to_int(raw.get(field), name=field, min_v=0 if es_tiempo else 1,
+                                 max_v=86400 if es_tiempo else 100000, required=True)
+        except DomainValidationError as exc:
+            errors.extend(exc.errors)
     for low, high in (("descanso_micro_min_s", "descanso_micro_max_s"),
                       ("descanso_macro_min_s", "descanso_macro_max_s"),
                       ("tiempo_rep_min_s", "tiempo_rep_max_s")):
@@ -508,10 +514,9 @@ def validate_and_normalize_wellness(data: dict[str, Any]) -> dict[str, Any]:
 
     sintomas = _to_bool(data.get("sintomas_enfermedad"), name="sintomas_enfermedad", default=False)
     out["sintomas_enfermedad"] = sintomas
-    detalle = _to_text(data.get("detalle_sintomas"))
-    out["detalle_sintomas"] = detalle if sintomas else None
+    out["detalle_sintomas"] = _to_text(data.get("detalle_sintomas"), max_len=1000) if sintomas else None
 
-    out["comentarios"] = _to_text(data.get("comentarios"))
+    out["comentarios"] = _to_text(data.get("comentarios"), max_len=1000)
     out["entreno_hoy"] = _to_bool(data.get("entreno_hoy"), name="entreno_hoy", default=False)
 
     if errors:
@@ -533,17 +538,12 @@ def validate_and_normalize_sessions(
         if not isinstance(raw, dict):
             errors.append(f"Sesión {idx + 1} inválida.")
             continue
-        sid = raw.get("id")
-        sid_norm = None
-        if sid is not None and sid != "":
-            try:
-                sid_norm = int(sid)
-            except (TypeError, ValueError):
-                errors.append(f"Sesión {idx + 1}: id inválido.")
-                continue
-            if isinstance(sid_norm, bool) or sid_norm < 1:
-                errors.append(f"Sesión {idx + 1}: id inválido.")
-                continue
+        try:
+            sid_norm = _to_int(raw.get("id"), name=f"Sesión {idx + 1}: id",
+                               min_v=1, max_v=2_147_483_647, required=False)
+        except DomainValidationError as exc:
+            errors.extend(exc.errors)
+            continue
         tipo = _to_text(raw.get("tipo_entrenamiento"))
         if not tipo or tipo not in TIPOS_SET:
             errors.append(f"Sesión {idx + 1}: tipo_entrenamiento inválido.")
@@ -725,6 +725,15 @@ def _conflict_result(
     )
 
 
+def _validar_titular(db: Session, atleta_id: int, fecha: date) -> None:
+    # Un bloqueo compartido permite altas concurrentes del parte y evita que
+    # una baja o un cambio de alta se confirme mientras se guarda.
+    atleta = (db.query(User).filter(User.id == atleta_id, User.role == "atleta")
+              .populate_existing().with_for_update(read=True).first())
+    if atleta is None or estado_fecha(atleta, fecha, hoy()) not in ("aplicable", "alta_desconocida"):
+        raise DomainValidationError(["El atleta no está habilitado para registrar esa fecha."])
+
+
 def save_daily_record(
     db: Session,
     *,
@@ -753,9 +762,11 @@ def save_daily_record(
       token + explicit confirmation (preserved protocol); stale => conflict, no delete.
     """
     target_fecha = fecha or hoy()
-    explicit_delete_ids = {int(x) for x in (explicit_delete_session_ids or [])}
-
     try:
+        explicit_delete_ids = {
+            _to_int(x, name="Identificador de sesión", min_v=1, max_v=2_147_483_647, required=True)
+            for x in (explicit_delete_session_ids or [])
+        }
         if contrato_sesiones not in ("historico", "trabajo_principal", "tipo_diario"):
             raise DomainValidationError(["Contrato de sesiones inválido."])
         wellness = validate_and_normalize_wellness(payload)
@@ -772,8 +783,12 @@ def save_daily_record(
             if wellness["entreno_hoy"] and tipo not in ("aerobico", "lactico", "velocidad", "fuerza"):
                 raise DomainValidationError(["Elegí un tipo de entrenamiento válido."])
             wellness["tipo_entrenamiento_diario"] = tipo if wellness["entreno_hoy"] else None
-            if payload.get("sessions") or explicit_delete_ids:
-                raise DomainValidationError(["No se pueden modificar sesiones históricas."])
+            if payload.get("sessions") or explicit_delete_ids or payload.get("entrenamiento_principal"):
+                raise DomainValidationError(["El parte diario conserva la estructura y las sesiones históricas."])
+        elif any(payload.get(c) not in (None, "") for c in (
+            "rpe_diario", "duracion_total_min", "tipo_entrenamiento_diario",
+        )):
+            raise DomainValidationError(["La medición diaria requiere el contrato vigente."])
         sessions = validate_and_normalize_sessions(
             payload.get("sessions"),
             # The structured principal workout is independent from legacy
@@ -790,6 +805,7 @@ def save_daily_record(
 
     create_attempted = False
     try:
+        _validar_titular(db, atleta_id, target_fecha)
         parte = load_today_for_update(db, atleta_id, target_fecha)
 
         if parte is None:
@@ -870,6 +886,8 @@ def save_daily_record(
 
         if wellness["version_cuestionario"] != parte.version_cuestionario:
             raise DomainValidationError(["No se puede cambiar la versión de un parte existente."])
+        if contrato_sesiones != "tipo_diario" and not wellness["entreno_hoy"]:
+            wellness.update(rpe_diario=None, duracion_total_min=None, tipo_entrenamiento_diario=None)
         if contrato_sesiones == "tipo_diario":
             _apply_wellness(parte, wellness)
             db.commit()
@@ -1044,6 +1062,7 @@ def discard_sessions(
         )
 
     try:
+        _validar_titular(db, atleta_id, target_fecha)
         parte = load_today_for_update(db, atleta_id, target_fecha)
         if not parte:
             db.rollback()
@@ -1094,6 +1113,9 @@ def discard_sessions(
             discard_token=discard_tok2,
             current_fingerprint=current_fingerprint(parte),
         )
+    except DomainValidationError as exc:
+        db.rollback()
+        return ServiceResult(ok=False, status=STATUS_VALIDATION, errors=exc.errors)
     except IntegrityError:
         return _conflict_result(
             db, atleta_id, target_fecha, "Conflicto al descartar sesiones. Recargá e intentá de nuevo.", stale=True

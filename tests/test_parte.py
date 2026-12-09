@@ -19,7 +19,7 @@ def test_mmss_conversion(value, seconds):
     assert _mmss_seconds(value, name="test") == seconds
 
 
-@pytest.mark.parametrize("value", ["1:30", "01", "01:60", "-01:00", "abc", "", "1000:00"])
+@pytest.mark.parametrize("value", ["1:30", "01", "01:60", "-01:00", "abc", "", "1440:01"])
 def test_mmss_rejects_invalid_values(value):
     with pytest.raises(FormParseError):
         _mmss_seconds(value, name="test")
@@ -791,7 +791,7 @@ class TestRenderizado:
         assert 'name="horas_sueno"' in r.text
         assert 'min="0"' in r.text
         assert 'max="24"' in r.text
-        assert 'step="0.5"' in r.text
+        assert 'step="0.1"' in r.text
 
     def test_instrucciones_escala_tienen_descriptores(self, client, db, atleta):
         entrar(client, atleta)

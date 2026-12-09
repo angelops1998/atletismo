@@ -24,12 +24,16 @@
 <section class="card {{ 'card-destacada' if not parte else '' }}" aria-labelledby="titulo-parte-hoy">
     <div class="card-body">
         <div class="fila-entre">
-            <h2 id="titulo-parte-hoy">{{ 'Parte de hoy cargado' if parte else 'Falta tu parte de hoy' }}</h2>
-            {{ indicador('Al día' if parte else 'Pendiente', 'ok' if parte else 'atencion') }}
+            <h2 id="titulo-parte-hoy">{{ 'Parte de hoy cargado' if parte else ('Falta tu parte de hoy' if parte_habilitado else 'El parte todavía no está habilitado') }}</h2>
+            {{ indicador('Al día' if parte else ('Pendiente' if parte_habilitado else 'Anterior al alta'), 'ok' if parte else ('atencion' if parte_habilitado else 'info')) }}
         </div>
+        {% if parte_habilitado %}
         <a href="/parte" class="btn {{ 'btn-bloque' if parte else 'btn-primario btn-bloque btn-grande' }}">
             {{ icono('parte') }} {{ 'Editar el parte de hoy' if parte else 'Cargar el parte de hoy' }}
         </a>
+        {% else %}
+        <p class="apunte">Fecha de alta: {{ user.fecha_alta|fecha }}.</p>
+        {% endif %}
     </div>
 </section>
 

@@ -99,7 +99,7 @@
         <div class="card-body">
             <div class="campo">
                 <label for="horas_sueno">Horas de sueño por noche</label>
-                <input type="number" id="horas_sueno" name="horas_sueno" step="0.5"
+                <input type="number" id="horas_sueno" name="horas_sueno" step="0.1"
                        min="0" max="24" inputmode="decimal" required
                        value="{{ dato('horas_sueno') }}" placeholder="7.5">
                 <p class="ayuda">Ejemplo: 7,5 o 7.5. Rango permitido: 0 a 24 horas.</p>
@@ -146,7 +146,7 @@
                     {% set stored = field ~ '_s' %}
                     {% set raw_value = form.get(field,'') if form else (principal|attr(stored) if principal else none) %}
                     {% if not form and raw_value is not none %}{% set raw_value = '%02d:%02d'|format(raw_value // 60, raw_value % 60) %}{% endif %}
-                    <div class="campo"><label for="{{ field }}">{{ label }} (MM:SS)</label><input type="text" id="{{ field }}" name="{{ field }}" inputmode="numeric" placeholder="00:30" pattern="[0-9]{2,3}:[0-5][0-9]" value="{{ raw_value if raw_value is not none else '' }}"><p class="ayuda">Minutos:segundos, por ejemplo 01:40.</p></div>
+                    <div class="campo"><label for="{{ field }}">{{ label }} (MM:SS)</label><input type="text" id="{{ field }}" name="{{ field }}" inputmode="numeric" placeholder="00:30" pattern="[0-9]{2,4}:[0-5][0-9]" value="{{ raw_value if raw_value is not none else '' }}"><p class="ayuda">Minutos y segundos, por ejemplo 01:40. Máximo 1440:00.</p></div>
                     {% endfor %}
                 </div>
             </div>
@@ -191,7 +191,7 @@
                 </div>
                 <div class="campo">
                     <div class="lbl">Zona "otra"</div>
-                    <input type="text" id="molestia_zona_otra" name="molestia_zona_otra"
+                    <input type="text" id="molestia_zona_otra" name="molestia_zona_otra" maxlength="120"
                            value="{{ dato('molestia_zona_otra') }}"
                            placeholder="Especificá la otra zona (máx. 120 caracteres)">
                     <p class="ayuda">Obligatorio solo si en "parte del cuerpo" elegís "otro"; en caso contrario el servidor lo descarta.</p>
@@ -218,7 +218,7 @@
             <div id="bloque-sintomas" class="condicional {{ 'abierto' if sintomas == 'si' }}">
                 <div class="campo">
                     <label for="detalle_sintomas">Detallá los síntomas (opcional)</label>
-                    <textarea id="detalle_sintomas" name="detalle_sintomas" rows="3"
+                    <textarea id="detalle_sintomas" name="detalle_sintomas" maxlength="1000" rows="3"
                               placeholder="Tos, fiebre, garganta…">{{ dato('detalle_sintomas') }}</textarea>
                     <p class="ayuda">Solo si respondiste "Sí". Opcional.</p>
                 </div>

@@ -12,8 +12,17 @@ from .config import get_settings
 settings = get_settings()
 
 
+def password_admite_bcrypt(password: str) -> bool:
+    return len(password.encode("utf-8")) <= 72
+
+
 def verify_password(plain_password: str, hashed_password: str) -> bool:
-    return bcrypt.checkpw(plain_password.encode(), hashed_password.encode())
+    if not password_admite_bcrypt(plain_password):
+        return False
+    try:
+        return bcrypt.checkpw(plain_password.encode(), hashed_password.encode())
+    except ValueError:
+        return False
 
 
 def hash_password(password: str) -> str:
@@ -160,6 +169,7 @@ def get_current_user_libre(
         raise NotAuthenticatedException(next_url=request.url.path)
     if not user.is_active:
         raise HTTPException(status_code=403, detail="Tu cuenta está desactivada.")
+    request.state.sesion_autenticada = True
     return user
 
 

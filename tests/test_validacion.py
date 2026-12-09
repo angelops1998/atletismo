@@ -81,7 +81,7 @@ class TestTextosLargos:
             "documento": "D" * 100, "telefono": "T" * 100,
             "categoria": "C" * 100, "contacto_emergencia": "E" * 400,
         }, follow_redirects=False)
-        assert r.status_code == 302
+        assert r.status_code == 200
         nuevo = db.query(User).filter(User.role == "atleta").one()
         assert len(nuevo.full_name) == 150
         assert len(nuevo.documento) == 20

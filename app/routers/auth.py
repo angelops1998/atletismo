@@ -9,6 +9,7 @@ from ..database import get_db
 from ..auth import (authenticate_user, create_access_token, huella_password,
                     get_current_user_optional, set_auth_cookie)
 from ..tiempo import ahora
+from ..config import get_settings
 from ..urls import ruta_interna
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -145,5 +146,6 @@ async def login(
 @router.post("/logout")
 async def logout():
     response = RedirectResponse(url="/auth/login", status_code=302)
-    response.delete_cookie("access_token")
+    response.delete_cookie("access_token", httponly=True, secure=get_settings().https_only, samesite="lax")
+    response.delete_cookie("csrf_token", httponly=True, secure=get_settings().https_only, samesite="strict")
     return response

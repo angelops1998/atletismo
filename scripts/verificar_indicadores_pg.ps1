@@ -1,4 +1,10 @@
-﻿param([string]$Python = ".\.venv\Scripts\python.exe")
+param(
+    [string]$Python = ".\.venv\Scripts\python.exe",
+    [string[]]$Archivos = @(
+        'tests/test_indicadores_diarios.py', 'tests/test_evolucion_atleta.py',
+        'tests/test_panel_versiones_pg.py', 'tests/test_parte_diaria_concurrency_pg.py'
+    )
+)
 
 $ErrorActionPreference = 'Stop'
 $pythonPath = (Get-Command $Python -ErrorAction Stop).Source

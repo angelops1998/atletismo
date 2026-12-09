@@ -120,7 +120,7 @@
         <div class="card-body">
             <div class="campo">
                 <label for="horas_sueno">Horas de sueño por noche</label>
-                <input type="number" id="horas_sueno" name="horas_sueno" step="0.5"
+                <input type="number" id="horas_sueno" name="horas_sueno" step="0.1"
                        min="0" max="24" inputmode="decimal" required
                        value="{{ dato('horas_sueno') }}" placeholder="7.5">
                 <p class="ayuda">Ejemplo: 7,5 o 7.5. Rango permitido: 0 a 24 horas.</p>
@@ -197,7 +197,7 @@
                 </div>
                 <div class="campo">
                     <label for="molestia_zona_otra">Zona "otra"</label>
-                    <input type="text" id="molestia_zona_otra" name="molestia_zona_otra"
+                    <input type="text" id="molestia_zona_otra" name="molestia_zona_otra" maxlength="120"
                            value="{{ dato('molestia_zona_otra') }}"
                            placeholder="Especificá la otra zona (máx. 120 caracteres)">
                     <p class="ayuda">Obligatorio solo si en "parte del cuerpo" elegís "otro"; en caso contrario el servidor lo descarta.</p>
@@ -224,7 +224,7 @@
             <div id="bloque-sintomas" class="condicional {{ 'abierto' if sintomas == 'si' }}">
                 <div class="campo">
                     <label for="detalle_sintomas">Detallá los síntomas (opcional)</label>
-                    <textarea id="detalle_sintomas" name="detalle_sintomas" rows="3"
+                    <textarea id="detalle_sintomas" name="detalle_sintomas" maxlength="1000" rows="3"
                               placeholder="Tos, fiebre, garganta…">{{ dato('detalle_sintomas') }}</textarea>
                     <p class="ayuda">Solo si respondiste "Sí". Opcional.</p>
                 </div>

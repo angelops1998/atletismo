@@ -12,41 +12,21 @@ from sqlalchemy.orm import Session
 
 from ..templates_config import templates
 from ..database import get_db
-from ..auth import get_current_profesor, hash_password
-from ..config import get_settings
+from ..auth import get_current_profesor, hash_password, password_admite_bcrypt
 from ..models.user import User
 from ..models.marca import Marca
 from ..models.pago import Pago
 from ..models.asistencia import Asistencia
 from ..services import cobranza, grafico, pruebas, resumen_marcas, seguimiento_diario
+from ..services.fechas_registro import completar_rango, entero_consulta, estado_fecha, fecha_consulta
 from ..tiempo import hoy, lunes_actual, fecha_razonable
 
 router = APIRouter(prefix="/atletas", tags=["atletas"])
 
-# La contraseña provisoria se le muestra al profesor una sola vez, en la ficha,
-# para que se la dicte. Viaja en una cookie de vida corta y NO en la URL: el query
-# string queda escrito en el log de acceso de gunicorn y del proxy y en el historial
-# del navegador, y ahí una contraseña en claro no vence nunca. La cookie va acotada
-# a la ficha de ese atleta y se borra apenas se muestra.
-_COOKIE_PASSWORD = "password_provisoria"
-_VIDA_PASSWORD = 120          # segundos: lo que tarda en leerla en voz alta
-
-
-def _ruta_ficha(atleta_id: int) -> str:
-    return f"/atletas/{atleta_id}"
-
-
-def _ficha_con_password(atleta_id: int, password: str) -> RedirectResponse:
-    respuesta = RedirectResponse(url=_ruta_ficha(atleta_id), status_code=302)
-    respuesta.set_cookie(
-        _COOKIE_PASSWORD, password,
-        max_age=_VIDA_PASSWORD,
-        httponly=True,
-        samesite="strict",
-        secure=get_settings().https_only,
-        path=_ruta_ficha(atleta_id),
-    )
-    return respuesta
+def _respuesta_provisoria(request, user, atleta_id: int, password: str):
+    return templates.TemplateResponse(request, "panel/atleta_provisoria.html", {
+        "user": user, "atleta_id": atleta_id, "password_nueva": password,
+    }, headers={"Cache-Control": "private, no-store"})
 
 
 def _escapar_like(texto: str) -> str:
@@ -151,7 +131,9 @@ async def lista(request: Request, db: Session = Depends(get_db)):
     busqueda = (params.get("q") or "").strip()
     categoria = (params.get("categoria") or "").strip()
     estado_parte = (params.get("estado_parte") or "").strip()
-    if estado_parte not in ("", "cargado", "pendiente", "entreno", "descanso", "no_aplica"):
+    if len(busqueda) > 150 or len(categoria) > 40:
+        raise HTTPException(status_code=422, detail="El filtro supera el tamaño permitido.")
+    if estado_parte not in ("", "cargado", "pendiente", "entreno", "descanso", "no_aplica", "alta_desconocida"):
         estado_parte = ""
     molestia = (params.get("molestia") or "").strip()
     if molestia not in ("", "si", "no"):
@@ -203,19 +185,10 @@ async def lista(request: Request, db: Session = Depends(get_db)):
     for a in atletas:
         parte = por_atleta.get(a.id)
         cuenta = cuentas[a.id]
-        pre_alta = a.fecha_alta is not None and fecha < a.fecha_alta
-        alta_desconocida = a.fecha_alta is None
-
-        if parte is not None:
-            estado_diario = "cargado"
-        elif not a.is_active:
-            estado_diario = "baja"
-        elif es_fecha_futura:
-            estado_diario = "futura"
-        elif pre_alta:
-            estado_diario = "pre_alta"
-        else:
-            estado_diario = "pendiente"
+        estado_periodo = estado_fecha(a, fecha, hoy_local)
+        estado_diario = "cargado" if parte is not None else (
+            "pendiente" if estado_periodo == "aplicable" else estado_periodo
+        )
 
         if estado_parte == "cargado" and parte is None:
             continue
@@ -225,7 +198,9 @@ async def lista(request: Request, db: Session = Depends(get_db)):
             continue
         if estado_parte == "descanso" and not (parte is not None and not parte.entreno_hoy):
             continue
-        if estado_parte == "no_aplica" and estado_diario not in ("baja", "futura", "pre_alta"):
+        if estado_parte == "no_aplica" and estado_periodo not in ("baja", "futura", "pre_alta"):
+            continue
+        if estado_parte == "alta_desconocida" and estado_periodo != "alta_desconocida":
             continue
         if molestia == "si" and not (parte is not None and parte.hay_molestia):
             continue
@@ -244,8 +219,9 @@ async def lista(request: Request, db: Session = Depends(get_db)):
             "ultima_fecha": ultimas.get(a.id),
             "cuenta": cuenta,
             "estado_diario": estado_diario,
-            "pre_alta": pre_alta,
-            "alta_desconocida": alta_desconocida,
+            "pre_alta": a.fecha_alta is not None and fecha < a.fecha_alta,
+            "alta_desconocida": a.fecha_alta is None,
+            "estado_periodo": estado_periodo,
         })
 
     filtros_activos = any((
@@ -307,6 +283,8 @@ async def crear(
     if not full_name.strip():
         errores.append("El nombre y apellido son obligatorios.")
     password = password.strip()
+    if not password_admite_bcrypt(password):
+        errores.append("La contraseña provisoria es demasiado larga.")
     if len(password) < 6:
         errores.append("La contraseña provisoria tiene que tener al menos 6 caracteres.")
 
@@ -322,12 +300,16 @@ async def crear(
     if usuario and db.query(User).filter(User.username == usuario).first():
         errores.append(f"El usuario «{usuario}» ya está en uso.")
 
-    alta = _fecha(fecha_alta) or hoy()
+    alta = hoy()
+    try:
+        alta = fecha_consulta(fecha_alta, "alta") or alta
+    except ValueError as exc:
+        errores.append(str(exc))
     if errores:
         return templates.TemplateResponse(request, "panel/atleta_form.html", {
             "user": user, "atleta": None, "pruebas": pruebas, "hoy": hoy(),
             "errores": errores, "form": await request.form(),
-            "password_sugerida": password or _password_provisoria(),
+            "password_sugerida": _password_provisoria(),
         }, status_code=422)
 
     atleta = User(
@@ -359,21 +341,16 @@ async def crear(
         return templates.TemplateResponse(request, "panel/atleta_form.html", {
             "user": user, "atleta": None, "pruebas": pruebas, "hoy": hoy(),
             "errores": ["Ese usuario o ese email ya están en uso."],
-            "form": await request.form(), "password_sugerida": password,
+            "form": await request.form(), "password_sugerida": _password_provisoria(),
         }, status_code=422)
 
-    # La contraseña se muestra una sola vez, en la ficha: después queda hasheada
-    # y ni el profesor ni nadie puede volver a verla.
-    return _ficha_con_password(atleta.id, password)
+    return _respuesta_provisoria(request, user, atleta.id, password)
 
 
 @router.get("/{atleta_id}", response_class=HTMLResponse)
 async def ficha(atleta_id: int, request: Request, db: Session = Depends(get_db)):
     user = get_current_profesor(request, db)
     atleta = _obtener(db, atleta_id)
-    # Se lee y se borra en el mismo request: la cookie existe solo para cruzar el
-    # redirect del alta o del reseteo sin pasar por la URL.
-    password_nueva = request.cookies.get(_COOKIE_PASSWORD)
 
     hoy_local = hoy()
     dias_preset = request.query_params.get("dias")
@@ -384,21 +361,20 @@ async def ficha(atleta_id: int, request: Request, db: Session = Depends(get_db))
             request.query_params.get("hasta"), "hasta")
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    if not desde and not hasta and dias_preset in ("7", "30", "90"):
-        desde = hoy_local - timedelta(days=int(dias_preset) - 1)
-        hasta = hoy_local
-    else:
-        dias_preset = ""
-    if desde and hasta and desde > hasta:
-        raise HTTPException(status_code=422, detail="La fecha inicial no puede ser posterior a la final.")
     try:
-        pagina = int(request.query_params.get("pagina", "1"))
-    except ValueError:
-        raise HTTPException(status_code=422, detail="El número de página no es válido.")
-    if pagina < 1 or pagina > 100_000:
-        raise HTTPException(status_code=422, detail="El número de página está fuera del rango permitido.")
-    detalle_param = request.query_params.get("detalle")
-    detalle_id = int(detalle_param) if detalle_param and detalle_param.isdigit() else None
+        if dias_preset not in (None, "", "7", "30", "90"):
+            raise ValueError("Elegí un período válido.")
+        if desde or hasta:
+            desde, hasta = completar_rango(desde, hasta, hoy_local)
+            dias_preset = ""
+        elif dias_preset:
+            desde = hoy_local - timedelta(days=int(dias_preset) - 1)
+            hasta = hoy_local
+        pagina = entero_consulta(request.query_params.get("pagina", "1"), "página", maximo=100_000)
+        detalle_param = request.query_params.get("detalle")
+        detalle_id = entero_consulta(detalle_param, "detalle") if detalle_param else None
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     por_pagina = 20
     reportes_diarios, total_reportes_diarios, pagina, paginas_diarias = seguimiento_diario.historial_atleta(
         db, atleta.id, desde=desde, hasta=hasta, pagina=pagina, por_pagina=por_pagina)
@@ -454,11 +430,7 @@ async def ficha(atleta_id: int, request: Request, db: Session = Depends(get_db))
         "presentes": presentes,
         "cuenta": cobranza.estado_cuenta(db, atleta),
         "pagos": pagos,
-        # Solo viene con valor justo después del alta o de un reseteo.
-        "password_nueva": password_nueva,
     })
-    if password_nueva:
-        respuesta.delete_cookie(_COOKIE_PASSWORD, path=_ruta_ficha(atleta_id))
     return respuesta
 
 
@@ -497,6 +469,11 @@ async def guardar_edicion(
         errores.append("El nombre y apellido son obligatorios.")
     if len(email.strip()) > 255:
         errores.append("El correo es demasiado largo.")
+    alta = atleta.fecha_alta
+    try:
+        alta = fecha_consulta(fecha_alta, "alta") or alta
+    except ValueError as exc:
+        errores.append(str(exc))
     if errores:
         return templates.TemplateResponse(request, "panel/atleta_form.html", {
             "user": user, "atleta": atleta, "pruebas": pruebas, "hoy": hoy(),
@@ -510,7 +487,7 @@ async def guardar_edicion(
     atleta.telefono = _texto(telefono, 30)
     atleta.categoria = _texto(categoria, 40)
     atleta.prueba_principal = _texto(prueba_principal, 40)
-    atleta.fecha_alta = _fecha(fecha_alta) or atleta.fecha_alta
+    atleta.fecha_alta = alta
     atleta.contacto_emergencia = _texto(contacto_emergencia, 150)
     atleta.observaciones_medicas = observaciones_medicas.strip() or None
     atleta.cuota_mensual = _monto(cuota_mensual)
@@ -537,13 +514,13 @@ async def resetear_password(atleta_id: int, request: Request,
     Es la operación más frecuente de soporte del club, y no hay mail configurado:
     el profesor la genera acá y se la dice. Queda obligado a cambiarla al entrar.
     """
-    get_current_profesor(request, db)
+    user = get_current_profesor(request, db)
     atleta = _obtener(db, atleta_id)
     nueva = _password_provisoria()
     atleta.hashed_password = hash_password(nueva)
     atleta.debe_cambiar_password = True
     db.commit()
-    return _ficha_con_password(atleta.id, nueva)
+    return _respuesta_provisoria(request, user, atleta.id, nueva)
 
 
 @router.post("/{atleta_id}/estado", response_class=HTMLResponse)
