@@ -1,10 +1,10 @@
 """Carga datos de ejemplo para poder ver el sistema funcionando.
 
 Sirve para probar y para mostrarle la app al profesor antes de que cargue a su
-gente: las pantallas de estadísticas y de alertas no se entienden vacías. Los
-datos están armados para que aparezca cada situación que el sistema tiene que
-detectar (un atleta que no carga el parte, uno que sube la carga de golpe, uno
-con una molestia arrastrada, dos que deben cuotas).
+gente: las pantallas de panel, estadísticas y evolución no se entienden vacías.
+Los datos están armados para que aparezca cada situación diaria que el sistema
+registra (un atleta sin parte hoy, uno con molestia y dolor, uno con descanso
+de 0 UA, uno con pocas horas de sueño y tres con cuotas adeudadas).
 
     python scripts/seed.py          # agrega los datos de ejemplo
     python scripts/seed.py --borrar # borra TODO y los vuelve a cargar
@@ -19,36 +19,34 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.database import SessionLocal                      # noqa: E402
 from app.models.user import User                           # noqa: E402
-from app.models.parte import ParteSemanal                  # noqa: E402
+from app.models.parte_diaria import ParteDiaria            # noqa: E402
 from app.models.marca import Marca                         # noqa: E402
 from app.models.pago import Pago                           # noqa: E402
 from app.models.asistencia import Asistencia               # noqa: E402
 from app.auth import hash_password                         # noqa: E402
 from app.services import cobranza                          # noqa: E402
-from app.tiempo import hoy, lunes_actual                   # noqa: E402
+from app.tiempo import hoy                                 # noqa: E402
 
-SEMANAS = 16
+DIAS = 30
 PASSWORD_DEMO = "atletismo123"
+TIPOS_ENTRENAMIENTO = ("aerobico", "lactico", "velocidad", "fuerza")
 
 # (nombre, usuario, categoría, prueba, cuota, perfil)
-# El perfil define qué situación representa cada uno, para que el panel muestre
-# todas las alertas que el sistema sabe detectar.
 ATLETAS = [
-    ("Lucía Fernández",   "lfernandez", "Juveniles", "100m",   150, "solida"),
-    ("Mateo Rivas",       "mrivas",     "Mayores",   "400m",   150, "sobrecarga"),
-    ("Camila Ortiz",      "cortiz",     "Juveniles", "largo",  150, "molestia"),
-    ("Tomás Aguirre",     "taguirre",   "Mayores",   "1500m",  150, "solida"),
-    ("Valentina Sosa",    "vsosa",      "Menores",   "100m",   150, "irregular"),
-    ("Joaquín Medina",    "jmedina",    "Mayores",   "bala",   150, "duerme_poco"),
-    ("Martina Cabrera",   "mcabrera",   "Juveniles", "800m",   150, "solida"),
-    ("Benjamín Ledesma",  "bledesma",   "Menores",   "60m",    150, "sin_parte"),
+    ("Lucía Fernández",   "lfernandez", "Juveniles", "100m",     150, "solida"),
+    ("Mateo Rivas",       "mrivas",     "Mayores",   "400m",     150, "sobrecarga"),
+    ("Camila Ortiz",      "cortiz",     "Juveniles", "largo",    150, "molestia"),
+    ("Tomás Aguirre",     "taguirre",   "Mayores",   "1500m",    150, "solida"),
+    ("Valentina Sosa",    "vsosa",      "Menores",   "100m",     150, "irregular"),
+    ("Joaquín Medina",    "jmedina",    "Mayores",   "bala",     150, "duerme_poco"),
+    ("Martina Cabrera",   "mcabrera",   "Juveniles", "800m",     150, "solida"),
+    ("Benjamín Ledesma",  "bledesma",   "Menores",   "60m",      150, "sin_parte"),
     ("Julieta Paz",       "jpaz",       "Mayores",   "jabalina", 150, "solida"),
-    ("Santiago Vera",     "svera",      "Juveniles", "200m",   150, "bajon"),
-    ("Renata Molina",     "rmolina",    "Menores",   "alto",   150, "irregular"),
-    ("Facundo Ríos",      "frios",      "Mayores",   "5000m",  150, "solida"),
+    ("Santiago Vera",     "svera",      "Juveniles", "200m",     150, "bajon"),
+    ("Renata Molina",     "rmolina",    "Menores",   "alto",     150, "irregular"),
+    ("Facundo Ríos",      "frios",      "Mayores",   "5000m",    150, "solida"),
 ]
 
-# Prueba real de cada atleta para las marcas (la del padrón es texto libre)
 PRUEBA_DE = {
     "lfernandez": ("100m", 12.60), "mrivas": ("400m", 51.40),
     "cortiz": ("largo", 5.55), "taguirre": ("1500m", 245.0),
@@ -66,7 +64,7 @@ def nombre_prueba(clave: str) -> str:
 
 
 def limpiar(db) -> None:
-    for modelo in (ParteSemanal, Marca, Pago, Asistencia):
+    for modelo in (ParteDiaria, Marca, Pago, Asistencia):
         db.query(modelo).delete()
     db.query(User).delete()
     db.commit()
@@ -95,7 +93,6 @@ def crear_usuarios(db) -> dict:
             fecha_alta=alta,
             contacto_emergencia=f"Familiar — +591 {random.choice([6, 7])}{random.randint(1000000, 9999999)}",
             cuota_mensual=Decimal(cuota),
-            # Se cobra desde hace unos meses: así hay historial de pagos que ver.
             cobro_desde=cobranza.primer_dia(max(alta, hoy() - timedelta(days=150))),
         )
         db.add(atleta)
@@ -105,129 +102,127 @@ def crear_usuarios(db) -> dict:
     return creados
 
 
-def perfil_semana(perfil: str, i: int, total: int) -> dict | None:
-    """Los valores del parte de una semana según el perfil del atleta.
+def perfil_dia(perfil: str, i: int, total: int, fecha) -> dict | None:
+    """Los valores del parte diario McLean según el perfil del atleta."""
+    es_hoy = i == total - 1
+    entreno = fecha.weekday() != 6
 
-    `i` va de 0 (la semana más vieja) a total-1 (la actual).
-    Devuelve None cuando ese atleta no cargó esa semana.
-    """
-    es_actual = i == total - 1
+    if perfil == "sin_parte" and es_hoy:
+        return None
+    if perfil == "irregular" and random.random() < 0.35:
+        return None
+
     base = {
         "sueno": random.randint(3, 5),
-        "dolor": random.randint(3, 5), "estres": random.randint(3, 5),
+        "fatiga": random.randint(3, 5),
+        "dolor": random.randint(3, 5),
+        "estres": random.randint(3, 5),
         "animo": random.randint(3, 5),
         "horas": round(random.uniform(7.0, 8.5), 1),
-        "sesiones": random.randint(4, 5),
-        "minutos": random.randint(280, 360),
-        "rpe": random.randint(5, 7),
+        "entreno": entreno,
+        "tipo": random.choice(TIPOS_ENTRENAMIENTO) if entreno else None,
+        "minutos": random.randint(45, 80) if entreno else None,
+        "rpe": random.randint(4, 7) if entreno else None,
         "molestia": None,
+        "sintomas": False,
     }
 
-    if perfil == "sin_parte" and es_actual:
-        return None
-    if perfil == "irregular" and random.random() < 0.45:
-        return None
-
     if perfil == "duerme_poco":
-        base["horas"] = round(random.uniform(5.2, 6.6), 1)
+        base["horas"] = round(random.uniform(5.2, 6.4), 1)
         base["sueno"] = random.randint(2, 3)
 
-    if perfil == "sobrecarga":
-        # Sube la carga de a poco y pega un salto en las últimas dos semanas:
-        # es el caso que tiene que disparar la alerta de ratio de carga.
-        if i >= total - 2:
-            base["minutos"] = random.randint(520, 600)
+    if perfil == "sobrecarga" and entreno:
+        if i >= total - 5:
+            base["minutos"] = random.randint(85, 110)
             base["rpe"] = random.randint(8, 9)
             base["dolor"] = 2
+            base["fatiga"] = 2
         else:
-            base["minutos"] = random.randint(260, 320)
-            base["rpe"] = random.randint(5, 6)
+            base["minutos"] = random.randint(40, 55)
+            base["rpe"] = random.randint(4, 6)
 
-    if perfil == "molestia" and i >= total - 3:
-        base["molestia"] = (random.choice(["Isquiotibial derecho", "Tobillo izquierdo",
-                                           "Aductor derecho"]), random.randint(5, 7))
+    if perfil == "molestia" and i >= total - 4:
+        base["molestia"] = ([random.choice(["muslos", "tobillos", "rodillas"])], random.randint(5, 7), 2)
         base["dolor"] = 2
 
-    if perfil == "bajon" and i >= total - 2:
-        base.update({"sueno": 2, "dolor": 1, "estres": 2, "animo": 2,
-                     "horas": round(random.uniform(5.0, 6.0), 1)})
+    if perfil == "bajon" and i >= total - 3:
+        base.update({
+            "sueno": 2, "fatiga": 2, "dolor": 1, "estres": 2, "animo": 2,
+            "horas": round(random.uniform(5.0, 6.0), 1),
+            "sintomas": es_hoy,
+        })
 
     return base
 
 
 def crear_partes(db, creados: dict) -> None:
-    lunes = lunes_actual()
+    fecha_hoy = hoy()
     total = 0
-    for usuario, (atleta, perfil) in creados.items():
-        peso = round(random.uniform(52, 88), 1)
-        for i in range(SEMANAS):
-            semana = lunes - timedelta(weeks=SEMANAS - 1 - i)
-            datos = perfil_semana(perfil, i, SEMANAS)
+    for _usuario, (atleta, perfil) in creados.items():
+        for i in range(DIAS):
+            dia = fecha_hoy - timedelta(days=DIAS - 1 - i)
+            datos = perfil_dia(perfil, i, DIAS, dia)
             if datos is None:
                 continue
-            peso = round(peso + random.uniform(-0.4, 0.4), 1)
             molestia = datos["molestia"]
-            db.add(ParteSemanal(
-                atleta_id=atleta.id, semana=semana,
-                sueno_calidad=datos["sueno"],
-                dolor_muscular=datos["dolor"], estres=datos["estres"],
-                animo=datos["animo"],
+            db.add(ParteDiaria(
+                atleta_id=atleta.id,
+                fecha=dia,
+                version_cuestionario="mclean_1_5",
+                mclean_sueno=datos["sueno"],
+                mclean_fatiga=datos["fatiga"],
+                mclean_dolor_muscular=datos["dolor"],
+                mclean_estres=datos["estres"],
+                mclean_animo=datos["animo"],
                 horas_sueno=Decimal(str(datos["horas"])),
-                comidas_dia=random.randint(3, 5),
-                alimentacion_calidad=random.randint(3, 5),
-                hidratacion_litros=Decimal(str(round(random.uniform(1.5, 3.0), 1))),
-                come_antes_entrenar=random.random() > 0.2,
-                peso_kg=Decimal(str(peso)),
-                sesiones=datos["sesiones"], minutos_totales=datos["minutos"],
-                rpe=datos["rpe"],
-                molestias=molestia is not None,
+                entreno_hoy=datos["entreno"],
+                tipo_entrenamiento_diario=datos["tipo"],
+                rpe_diario=datos["rpe"],
+                duracion_total_min=datos["minutos"],
+                hay_molestia=molestia is not None,
                 molestia_zona=molestia[0] if molestia else None,
                 molestia_dolor=molestia[1] if molestia else None,
-                comentarios=("Semana de parciales, dormí mal." if datos["sueno"] <= 2
-                             else None),
+                afecta_entrenamiento=molestia[2] if molestia else None,
+                sintomas_enfermedad=datos["sintomas"],
+                detalle_sintomas="Congestión leve." if datos["sintomas"] else None,
+                comentarios=("Día exigente, dormí poco." if datos["sueno"] <= 2 else None),
             ))
             total += 1
     db.commit()
-    print(f"Cargados {total} partes semanales.")
+    print(f"Cargados {total} partes diarios.")
 
 
 def crear_marcas(db, creados: dict) -> None:
-    """Marcas cada tres semanas, mejor cuando el bienestar de esa semana fue mejor.
-
-    La relación se mete a propósito: es lo que la pantalla de estadísticas tiene
-    que ser capaz de encontrar. Con datos al azar el gráfico de cruce no muestra
-    nada y no se puede verificar que funcione.
-    """
-    lunes = lunes_actual()
+    """Marcas espaciadas sobre el período diario reciente."""
+    fecha_hoy = hoy()
     total = 0
     for usuario, (atleta, _perfil) in creados.items():
         prueba, referencia = PRUEBA_DE[usuario]
         menor_es_mejor = prueba not in ("largo", "alto", "bala", "jabalina", "disco")
-        for i in range(0, SEMANAS, 3):
-            semana = lunes - timedelta(weeks=SEMANAS - 1 - i)
-            parte = (db.query(ParteSemanal)
-                     .filter(ParteSemanal.atleta_id == atleta.id,
-                             ParteSemanal.semana == semana).first())
+        for i in range(0, DIAS, 7):
+            dia = fecha_hoy - timedelta(days=DIAS - 1 - i)
+            parte = (db.query(ParteDiaria)
+                     .filter(ParteDiaria.atleta_id == atleta.id,
+                             ParteDiaria.fecha == dia).first())
             if parte is None:
                 continue
-            bienestar = sum([parte.sueno_calidad, parte.dolor_muscular,
-                             parte.estres, parte.animo])
-            # De 4 a 20 -> de -1.6% a +1.6% sobre la marca de referencia, más la
-            # mejora natural por entrenar, más un poco de ruido.
-            efecto = (bienestar - 12) / 8 * 1.6
-            progreso = i / SEMANAS * 2.0
+            bienestar = sum([
+                parte.mclean_sueno, parte.mclean_fatiga,
+                parte.mclean_dolor_muscular, parte.mclean_estres, parte.mclean_animo,
+            ])
+            efecto = (bienestar - 15) / 10 * 1.6
+            progreso = i / DIAS * 2.0
             ruido = random.uniform(-0.5, 0.5)
             pct = efecto + progreso + ruido
             valor = referencia * (1 - pct / 100) if menor_es_mejor else referencia * (1 + pct / 100)
             db.add(Marca(
                 atleta_id=atleta.id, prueba=prueba,
-                # Nunca en el futuro: la semana en curso todavía no terminó.
-                fecha=min(semana + timedelta(days=5), hoy()),
+                fecha=dia,
                 valor=Decimal(str(round(valor, 2))),
                 viento=Decimal(str(round(random.uniform(-1.5, 1.9), 1)))
                        if prueba in ("100m", "200m", "60m", "largo") else None,
-                es_competencia=i % 6 == 0,
-                competencia="Torneo Federativo" if i % 6 == 0 else None,
+                es_competencia=i % 14 == 0,
+                competencia="Torneo Federativo" if i % 14 == 0 else None,
                 lugar="Pista municipal",
             ))
             total += 1
@@ -241,7 +236,7 @@ def crear_asistencias(db, creados: dict) -> None:
         dia = hoy() - timedelta(days=dias_atras)
         if dia.weekday() not in (0, 2, 4):      # lunes, miércoles y viernes
             continue
-        for usuario, (atleta, perfil) in creados.items():
+        for _usuario, (atleta, perfil) in creados.items():
             if perfil == "irregular" and random.random() < 0.4:
                 estado = random.choice(["ausente", "justificado"])
             elif random.random() < 0.12:
@@ -266,7 +261,6 @@ def crear_pagos(db, creados: dict) -> None:
         for mes in a_pagar:
             db.add(Pago(
                 atleta_id=atleta.id, periodo=mes,
-                # Sin el tope, la cuota del mes en curso quedaba pagada en el futuro.
                 fecha_pago=min(mes + timedelta(days=random.randint(1, 8)), hoy()),
                 monto=atleta.cuota_mensual,
                 metodo=random.choice(["efectivo", "transferencia"]),

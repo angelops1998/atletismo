@@ -7,10 +7,9 @@ from datetime import date, timedelta
 
 import pytest
 
-from app.models.parte import ParteSemanal
 from app.models.parte_diaria import ParteDiaria
 from app.services import parte_diaria as pd
-from conftest import con_csrf, crear_parte, crear_usuario, entrar
+from conftest import con_csrf, crear_usuario, entrar
 from app.routers.parte import FormParseError, _mmss_seconds
 
 

@@ -1,7 +1,7 @@
 """Geometría de los gráficos SVG.
 
 Se dibujan en el servidor, sin librería. Lo que importa acá no es el píxel exacto
-sino que no mientan: que una semana sin parte se vea como un hueco y no como una
+sino que no mientan: que un día sin parte se vea como un hueco y no como una
 línea recta, y que ningún caso borde termine en una división por cero que deje la
 pantalla del profesor en blanco.
 """
@@ -10,7 +10,7 @@ from app.services import grafico
 
 class TestLinea:
     def test_los_huecos_cortan_la_linea(self):
-        """Dibujar una recta sobre una semana sin datos haría creer que el atleta
+        """Dibujar una recta sobre un período sin datos haría creer que el atleta
         cargó algo, que es justo lo contrario de lo que hay que ver."""
         salida = grafico.linea([10, 12, None, 15, 14])
         assert len(salida["segmentos"]) == 2
@@ -58,7 +58,7 @@ class TestBarras:
     def test_una_barra_por_valor(self):
         assert len(grafico.barras([1, 2, 3])["barras"]) == 3
 
-    def test_las_semanas_sin_dato_quedan_marcadas(self):
+    def test_los_periodos_sin_dato_quedan_marcadas(self):
         barras = grafico.barras([100, None, 50])["barras"]
         assert barras[1]["vacia"] is True and barras[1]["h"] == 0
 

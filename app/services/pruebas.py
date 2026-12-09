@@ -233,9 +233,9 @@ def precision_texto(clave: str) -> str:
     if clave == "21kmarcha":
         return "1 s (h:mm:ss)"
     if u == "s":
-        return f"0.{'0' * dec} s" if dec else "1 s"
+        return f"0.{'0' * (dec - 1)}1 s" if dec else "1 s"
     if u == "m":
-        return f"0.{'0' * dec} m" if dec else "1 m"
+        return f"0.{'0' * (dec - 1)}1 m" if dec else "1 m"
     return ""
 
 

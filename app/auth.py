@@ -69,9 +69,9 @@ def refrescar_token(token: str) -> Optional[str]:
     """Si al token le queda menos de la mitad de vida, devuelve uno nuevo.
 
     Es lo que hace que la sesión sea deslizante. Importa sobre todo para el
-    atleta, que entra una vez por semana desde el celular: sin esto la sesión se
-    le vencería entre parte y parte y tendría que recordar la contraseña cada vez.
-    Devuelve None si no hace falta renovar o si el token no sirve.
+    atleta, que entra a diario desde el celular: sin esto la sesión se le
+    vencería y tendría que recordar la contraseña seguido. Devuelve None si no
+    hace falta renovar o si el token no sirve.
     """
     try:
         payload = jwt.decode(token, settings.secret_key, algorithms=[settings.algorithm])
@@ -103,10 +103,9 @@ def get_user_by_username(db: Session, username: str) -> Optional[User]:
 def authenticate_user(db: Session, identificador: str, password: str) -> Optional[User]:
     """Acepta email o nombre de usuario.
 
-    Los atletas son chicos y adultos que entran una vez por semana: pedirles el
-    email exacto era la principal fuente de logins fallidos, y varios ni siquiera
-    tienen correo propio. Por eso el profesor les da un usuario corto y se puede
-    entrar con cualquiera de los dos.
+    Varios atletas no tienen correo propio y entrar con el usuario corto reduce
+    los logins fallidos desde el celular. Por eso el profesor les asigna un
+    usuario corto y se puede entrar con cualquiera de los dos.
     """
     identificador = identificador.strip().lower()
     if not identificador:

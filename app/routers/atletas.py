@@ -19,7 +19,7 @@ from ..models.pago import Pago
 from ..models.asistencia import Asistencia
 from ..services import cobranza, grafico, pruebas, resumen_marcas, seguimiento_diario
 from ..services.fechas_registro import completar_rango, entero_consulta, estado_fecha, fecha_consulta
-from ..tiempo import hoy, lunes_actual, fecha_razonable
+from ..tiempo import hoy, fecha_razonable
 
 router = APIRouter(prefix="/atletas", tags=["atletas"])
 
@@ -48,9 +48,9 @@ def _sin_acentos(texto: str) -> str:
 def _usuario_sugerido(db: Session, nombre: str) -> str:
     """Un usuario corto a partir del nombre: 'Juan Pérez' -> 'jperez'.
 
-    Los atletas entran una vez por semana desde el celular: un usuario que se
-    pueda dictar por teléfono y escribir sin errores baja mucho los logins
-    fallidos. Si ya existe, se le agrega un número.
+    Los atletas entran a diario desde el celular: un usuario que se pueda dictar
+    por teléfono y escribir sin errores baja mucho los logins fallidos. Si ya
+    existe, se le agrega un número.
     """
     partes = [p for p in _sin_acentos(nombre.lower()).split() if p.isalpha()]
     if not partes:

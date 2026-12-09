@@ -401,6 +401,53 @@ def verificacion(capturas_dir: Path | None = None):
               }
               await ctxAtleta.close();
 
+              // ATL-IMP-07 sin JS: envío completo del parte diario McLean desde login hasta persistencia
+              const ctxParteNoJs = await page.context().browser().newContext({ javaScriptEnabled: false });
+              const pParteNoJs = await ctxParteNoJs.newPage();
+              await pParteNoJs.setViewportSize({ width: 390, height: 844 });
+              await pParteNoJs.goto(d.origen + "/auth/login");
+              await pParteNoJs.locator("input[name=identificador]").fill("camila_imp04");
+              await pParteNoJs.locator("input[name=password]").fill(d.clave);
+              await pParteNoJs.locator('form[action="/auth/login"] button[type=submit]').click();
+              await pParteNoJs.waitForURL("**/inicio");
+              await pParteNoJs.goto(d.origen + "/parte");
+              for (const sel of ["#bloque-entrenamiento", "#bloque-molestia", "#bloque-molestia-otra", "#bloque-sintomas"]) {
+                if (!(await pParteNoJs.locator(sel).isVisible())) {
+                  throw Error("Bloque condicional oculto sin JS en /parte: " + sel);
+                }
+              }
+              await pParteNoJs.locator('label[for="mclean_fatiga_4"]').click();
+              await pParteNoJs.locator('label[for="mclean_sueno_4"]').click();
+              await pParteNoJs.locator('label[for="mclean_dolor_muscular_3"]').click();
+              await pParteNoJs.locator('label[for="mclean_estres_4"]').click();
+              await pParteNoJs.locator('label[for="mclean_animo_5"]').click();
+              await pParteNoJs.locator("#horas_sueno").fill("7.3");
+              await pParteNoJs.locator('label[for="entreno_hoy_si"]').click();
+              await pParteNoJs.locator("#tipo_entrenamiento_diario").selectOption("velocidad");
+              await pParteNoJs.locator('label[for="rpe_diario_7"]').click();
+              await pParteNoJs.locator("#duracion_total_min").fill("55");
+              await pParteNoJs.locator('label[for="hay_molestia_si"]').click();
+              await pParteNoJs.locator('#zonas-molestia input[value="rodillas"]').check();
+              await pParteNoJs.locator('#zonas-molestia input[value="pantorrillas"]').check();
+              await pParteNoJs.locator('#zonas-molestia input[value="otro"]').check();
+              await pParteNoJs.locator("#molestia_zona_otra").fill("tendón aquiliano");
+              await pParteNoJs.locator('label[for="molestia_dolor_5"]').click();
+              await pParteNoJs.locator('label[for="afecta_entrenamiento_2"]').click();
+              await pParteNoJs.locator('label[for="sintomas_enfermedad_si"]').click();
+              await pParteNoJs.locator("#detalle_sintomas").fill("Congestión leve");
+              await pParteNoJs.locator("#comentarios").fill("Envío completo sin JS");
+              await pParteNoJs.locator('form[action="/parte"] button[type=submit]').click();
+              await pParteNoJs.waitForURL("**/parte?ok=1");
+              await pParteNoJs.getByText("Ya cargaste hoy. Si algo cambió, corregilo y volvé a guardar.").waitFor();
+              if ((await pParteNoJs.locator("#horas_sueno").inputValue()) !== "7.3") throw Error("No persistió horas_sueno sin JS");
+              if ((await pParteNoJs.locator("#duracion_total_min").inputValue()) !== "55") throw Error("No persistió duracion_total_min sin JS");
+              if ((await pParteNoJs.locator("#molestia_zona_otra").inputValue()) !== "tendón aquiliano") throw Error("No persistió molestia_zona_otra sin JS");
+              if (!(await pParteNoJs.locator('#zonas-molestia input[value="rodillas"]').isChecked())) throw Error("No persistió rodillas sin JS");
+              if (!(await pParteNoJs.locator('#zonas-molestia input[value="pantorrillas"]').isChecked())) throw Error("No persistió pantorrillas sin JS");
+              await pParteNoJs.goto(d.origen + "/inicio");
+              await pParteNoJs.getByText("Parte de hoy cargado", { exact: true }).waitFor();
+              await ctxParteNoJs.close();
+
               // Landing pública anónima en 5 resoluciones y capturas
               const ctxPub = await page.context().browser().newContext();
               const pPub = await ctxPub.newPage();

@@ -36,7 +36,7 @@
 
 {# La escala RPE de 1 a 10 (Borg CR10): cada número lleva su descriptor y, debajo,
    las franjas de intensidad coloreadas como en la escala impresa que usa el
-   club. Los descriptores y las franjas vienen de services/bienestar.py. #}
+   club. Los descriptores y las franjas vienen de services/rpe.py. #}
 {% macro escala_rpe(nombre, valor, escala, franjas, requerido_condicional=false) %}
 <div class="escala escala-10 escala-rpe">
     {% for n, texto, clase in escala %}

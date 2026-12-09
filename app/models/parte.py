@@ -5,20 +5,14 @@ from ..database import Base
 
 
 class ParteSemanal(Base):
-    """Lo que cada atleta carga una vez por semana. Es el corazón del sistema.
+    """Archivo histórico semanal (tabla ``partes_semanales``), aislado de todo flujo operativo.
 
-    La clave es (atleta_id, semana), donde `semana` es SIEMPRE el lunes de esa
-    semana (ver tiempo.lunes_de). Eso es lo que hace que sea "una vez por semana"
-    de verdad: el atleta que entra el jueves y el que entra el domingo escriben la
-    misma fila, y si vuelve a entrar edita la que ya cargó en vez de duplicarla.
-
-    Las escalas son todas 1–5 y en el MISMO sentido: 5 siempre es lo mejor. Es una
-    adaptación del cuestionario de bienestar de Hooper, que es el estándar para
-    monitorear deportistas justamente porque se contesta en un minuto. Mezclar
-    sentidos (5 = mucho dolor) rompía los promedios sin que nadie lo notara.
-
-    El esfuerzo de la semana no va en esa escala sino en `rpe` (1–10): el club
-    pidió que el atleta registre el RPE en lugar del ítem de energía.
+    Reemplazado operativamente por el seguimiento diario (``ParteDiaria`` /
+    ``partes_diarios``). Se conservan íntegramente filas, IDs, fechas (lunes de
+    semana), campos exclusivos (nutrición, hidratación, suplementos, peso),
+    escalas originales (1–5) y relaciones para preservar el historial y la
+    integridad del esquema Alembic. No debe consultarse ni escribirse desde
+    rutas o servicios operativos diarios.
     """
     __tablename__ = "partes_semanales"
     __table_args__ = (
@@ -59,9 +53,7 @@ class ParteSemanal(Base):
     # --- Carga de entrenamiento ---
     sesiones = Column(Integer, nullable=True)
     minutos_totales = Column(Integer, nullable=True)
-    # Esfuerzo percibido 1–10 (RPE, escala de Borg modificada). Es lo que el club
-    # pidió registrar en lugar de la energía. Con los minutos da además la carga
-    # por sRPE, que es como se detectan los saltos de carga (ver alertas.py).
+    # Esfuerzo percibido 1–10 (RPE, escala de Borg modificada) histórico semanal.
     rpe = Column(Integer, nullable=True)
 
     # --- Molestias / lesiones ---

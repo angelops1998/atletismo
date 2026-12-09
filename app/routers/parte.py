@@ -15,20 +15,19 @@ from sqlalchemy.orm import Session
 
 from ..auth import get_current_user
 from ..database import get_db
-from ..services import bienestar, parte_diaria as pd
+from ..services import parte_diaria as pd, rpe
 from ..services.parte_diaria_tokens import (
     issue_conflict_review_token, verify_conflict_review_token, issue_edit_state_token,
 )
 from ..templates_config import templates
-from ..tiempo import hoy, lunes_actual, lunes_de
+from ..tiempo import hoy
 from ..services.fechas_registro import estado_fecha
 
 router = APIRouter(prefix="/parte", tags=["parte"])
 
 
-# Ítems de bienestar diario (escala 1-10). Reemplazan, solo para esta plantilla,
-# los ítems semanales 1-5 de services/bienestar.py (que se conservan intactos para
-# los consumidores semanales). Cada ítem trae su campo, su etiqueta y su pregunta.
+# Ítems de bienestar diario histórico (escala 1-10), conservados únicamente
+# para editar partes diarios previos con esa versión de cuestionario.
 DAILY_ITEMS = [
     ("sueno_calidad",  "Calidad del sueño",  "¿Cómo dormiste la noche pasada?"),
     ("fatiga",         "Fatiga",             "¿Qué tan cansado/a te sentís hoy?"),
@@ -104,7 +103,7 @@ MOLESTIA_ETIQUETAS = {
 def _parse_zonas(value: str):
     if not value:
         return []
-    return [z.strip() for z in value.split(",") if z.strip()]
+    return [z.strip().lower() for z in value.split(",") if z.strip()]
 
 
 def _parse_zonas_form(form) -> list[str]:
@@ -270,7 +269,7 @@ def _session_payload(form) -> tuple:
         "estres": form.get("estres", ""),
         "animo": form.get("animo", ""),
         "hay_molestia": form.get("hay_molestia"),
-        "molestia_zona": _parse_zonas(form.get("molestia_zona", "")),
+        "molestia_zona": _parse_zonas_form(form),
         "molestia_zona_otra": form.get("molestia_zona_otra", ""),
         "molestia_dolor": form.get("molestia_dolor", ""),
         "afecta_entrenamiento": form.get("afecta_entrenamiento", ""),
@@ -361,8 +360,8 @@ def _render_form(request, user, db, *, parte=None, form=None, errors=None,
             conflict=conflict, stale=stale, created=created,
             edit_state_token=edit_state_token, discard_token=discard_token,
         ),
-        "rpe_escala": bienestar.RPE_ESCALA,
-        "rpe_franjas": bienestar.RPE_FRANJAS,
+        "rpe_escala": rpe.RPE_ESCALA,
+        "rpe_franjas": rpe.RPE_FRANJAS,
         "sessions_form": sessions_form,
         "delete_form": delete_form,
     }, status_code=status_code)
@@ -378,7 +377,7 @@ def _render_mclean(request, user, parte, *, form=None, errors=None, message=None
         **_base_context(user, parte=parte, form=form, errors=errors, message=message,
                         conflict=conflict, edit_state_token=edit_state_token, discard_token=discard_token),
         "mclean_items": MCLEAN_ITEMS, "session_types": MCLEAN_TYPES,
-        "rpe_escala": bienestar.RPE_ESCALA, "rpe_franjas": bienestar.RPE_FRANJAS,
+        "rpe_escala": rpe.RPE_ESCALA, "rpe_franjas": rpe.RPE_FRANJAS,
         "molestia_etiquetas": MOLESTIA_ETIQUETAS,
         "zonas_seleccionadas": zonas_seleccionadas,
         "review_token": review_token,

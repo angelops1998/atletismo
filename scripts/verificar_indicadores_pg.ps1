@@ -7,8 +7,10 @@
         'tests/test_panel_administrativo.py',
         'tests/test_parte_diaria_concurrency_pg.py',
         'tests/test_integridad_permisos.py',
-        'tests/test_vistas_complementarias.py'
-    )
+        'tests/test_vistas_complementarias.py',
+        'tests/test_retirada_semanal.py'
+    ),
+    [string]$Filtro = 'not migrado'
 )
 
 if (-not $Archivos -or $Archivos.Count -eq 0) {
@@ -66,7 +68,11 @@ COMMENT ON DATABASE $base IS 'atletismo-validation:$instancia';
         if ($LASTEXITCODE -ne 0) { throw 'Falló la preparación de PostgreSQL.' }
         $env:PARTE_DIARIA_TEST_DATABASE_URL = "postgresql://${usuario}:${clave}@127.0.0.1:${puerto}/$base"
         $env:PARTE_DIARIA_PG_DISPOSABLE_VERIFIED = "cid=$cid;db=$base;user=$usuario"
-        & $pythonPath -m pytest -q -ra -m pg @Archivos -k 'not migrado'
+        if ($Filtro) {
+            & $pythonPath -m pytest -q -ra -m pg @Archivos -k $Filtro
+        } else {
+            & $pythonPath -m pytest -q -ra -m pg @Archivos
+        }
         $resultado = $LASTEXITCODE
     } finally {
         if ($cid -match '^[a-f0-9]{64}$') { docker stop --time 3 $cid | Out-Null }

@@ -4,7 +4,10 @@
 {% block title %}Mi parte diario — {{ club.club_nombre }}{% endblock %}
 
 {% macro dato(campo) -%}
-{%- if form and form.get(campo) is not none -%}{{ form.get(campo) }}
+{%- if form and form.get(campo) is not none -%}
+    {%- if campo == 'molestia_zona' and form.getlist is defined -%}{{ form.getlist(campo)|join(', ') }}
+    {%- else -%}{{ form.get(campo) }}
+    {%- endif -%}
 {%- elif parte -%}{% set v = parte|attr(campo) %}{% if v is not none %}{% if v is iterable and v is not string %}{{ v|join(', ') }}{% else %}{{ v }}{% endif %}{% endif %}
 {%- endif -%}
 {%- endmacro %}

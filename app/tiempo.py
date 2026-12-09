@@ -1,8 +1,8 @@
 """Hora local del club: Bolivia (America/La_Paz, UTC-4).
 
 El servidor de producción corre en UTC, así que `date.today()` devuelve el día
-equivocado a partir de las 20:00 hora local: un parte cargado el domingo a la
-noche caía en la semana siguiente y quedaba fuera del control del profesor.
+equivocado a partir de las 20:00 hora local: un registro tardío caía en el día
+siguiente y quedaba fuera de la fecha local correspondiente.
 Todo el código que necesite "hoy" o "ahora" tiene que usar `hoy()` y `ahora()`.
 
 Si el club no está en Bolivia, esta constante es lo único que hay que tocar:
@@ -27,17 +27,12 @@ def hoy() -> date:
 
 
 def lunes_de(dia: date) -> date:
-    """El lunes de la semana a la que pertenece `dia`.
-
-    Es la clave con la que se guarda el parte semanal. Toda la app identifica una
-    semana por su lunes: así "esta semana" significa lo mismo para el atleta que
-    carga el domingo a la noche y para el profesor que mira el lunes a la mañana.
-    """
+    """El lunes de la semana calendario (lunes a domingo) a la que pertenece `dia`."""
     return dia - timedelta(days=dia.weekday())
 
 
 def lunes_actual() -> date:
-    """El lunes de la semana en curso."""
+    """El lunes de la semana calendario en curso."""
     return lunes_de(hoy())
 
 

@@ -14,32 +14,41 @@ from decimal import Decimal
 
 import pytest
 
-from app.models.parte import ParteSemanal
+from app.models.parte_diaria import ParteDiaria
 from app.models.user import User
 from app.auth import hash_password
-from conftest import crear_parte, crear_usuario, entrar, semana
+from app.tiempo import hoy
+from conftest import crear_usuario, entrar
 
 PANTALLAS = ["/panel", "/atletas", "/pagos", "/estadisticas"]
 
 
 def poblar(db, cuantos: int, desde: int = 0) -> None:
-    """`cuantos` atletas con cuota, deuda y cuatro meses de partes.
-
-    Todo en un solo commit: con una fila por vez, armar el padrón de estos tests
-    tardaba más que las cuatro pantallas que vienen a medir.
-    """
+    """`cuantos` atletas con cuota, deuda y partes diarios McLean recientes."""
     clave = hash_password("x")
+    fecha_base = hoy()
     atletas = [User(username=f"a{i}", full_name=f"Atleta {i:03d}", role="atleta",
                     hashed_password=clave, cuota_mensual=Decimal(150),
-                    cobro_desde=semana(0).replace(day=1))
+                    fecha_alta=fecha_base - timedelta(days=30),
+                    cobro_desde=fecha_base.replace(day=1))
                for i in range(desde, desde + cuantos)]
     db.add_all(atletas)
     db.flush()
-    db.add_all([ParteSemanal(atleta_id=a.id, semana=semana(atras),
-                             sueno_calidad=4, dolor_muscular=4,
-                             estres=4, animo=4, rpe=6, minutos_totales=300,
-                             horas_sueno=Decimal("7.5"), peso_kg=Decimal("62.0"))
-                for a in atletas for atras in range(16)])
+    db.add_all([ParteDiaria(
+        atleta_id=a.id,
+        fecha=fecha_base - timedelta(days=atras),
+        version_cuestionario="mclean_1_5",
+        mclean_sueno=4,
+        mclean_fatiga=4,
+        mclean_dolor_muscular=4,
+        mclean_estres=4,
+        mclean_animo=4,
+        horas_sueno=Decimal("7.5"),
+        entreno_hoy=True,
+        tipo_entrenamiento_diario="aerobico",
+        rpe_diario=6,
+        duracion_total_min=50,
+    ) for a in atletas for atras in range(7)])
     db.commit()
 
 
@@ -78,34 +87,11 @@ def test_ninguna_pantalla_pasa_de_un_puñado_de_consultas(client, db, profe,
 
 
 class TestLosLotesDevuelvenLoMismo:
-    """Las versiones por lote tienen que dar exactamente lo que daban las de a una:
-    son las que usan ahora todas las pantallas."""
-
-    def test_series_de_coincide_con_serie_individual(self, db):
-        from app.services import bienestar
-        uno = crear_usuario(db, username="uno")
-        otro = crear_usuario(db, username="otro")
-        crear_parte(db, uno.id, semana(0), animo=2)
-        crear_parte(db, uno.id, semana(3), animo=5)
-        crear_parte(db, otro.id, semana(1), horas_sueno=Decimal("6.0"))
-
-        lote = bienestar.series_de(db, [uno.id, otro.id], 8)
-        for atleta in (uno, otro):
-            individual = bienestar.serie_individual(db, atleta.id, 8)
-            assert [f["semana"] for f in lote[atleta.id]] == [f["semana"] for f in individual]
-            assert [f["bienestar"] for f in lote[atleta.id]] == [f["bienestar"] for f in individual]
-            assert [f["sueno"] for f in lote[atleta.id]] == [f["sueno"] for f in individual]
-
-    def test_el_atleta_sin_partes_igual_tiene_serie(self, db):
-        from app.services import bienestar
-        nuevo = crear_usuario(db, username="nuevo")
-        serie = bienestar.series_de(db, [nuevo.id], 12)[nuevo.id]
-        assert len(serie) == 12 and all(f["parte"] is None for f in serie)
+    """Las consultas por lote coinciden con las individuales y evitan viajes innecesarios."""
 
     def test_sin_ids_no_consulta_nada(self, db, contar_consultas):
-        from app.services import bienestar, cobranza
+        from app.services import cobranza
         with contar_consultas() as cuenta:
-            assert bienestar.series_de(db, []) == {}
             assert cobranza.pagados_de(db, []) == {}
         assert cuenta.total == 0
 
@@ -126,18 +112,3 @@ class TestLosLotesDevuelvenLoMismo:
         lote = cobranza.estados_de(db, [uno, otro, sin_cuota], hasta)
         for atleta in (uno, otro, sin_cuota):
             assert lote[atleta.id] == cobranza.estado_cuenta(db, atleta, hasta)
-
-    def test_las_alertas_del_club_no_cambian(self, db):
-        """del_club pasa la serie y la cuenta ya resueltas a del_atleta; tiene que
-        dar lo mismo que cuando cada alerta las buscaba por su cuenta."""
-        from datetime import date
-        from app.services import alertas
-        dolorido = crear_usuario(db, username="dolorido", full_name="Dolorido",
-                                 cuota_mensual=Decimal(150), cobro_desde=date(2026, 1, 1))
-        crear_parte(db, dolorido.id, semana(0), molestias=True,
-                    molestia_zona="rodilla", molestia_dolor=8)
-
-        del_club = alertas.del_club(db)[0]["alertas"]
-        suelto = alertas.del_atleta(db, dolorido)
-        assert [a["tipo"] for a in del_club] == [a["tipo"] for a in suelto]
-        assert [a["detalle"] for a in del_club] == [a["detalle"] for a in suelto]

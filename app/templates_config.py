@@ -6,7 +6,6 @@ import hashlib
 
 from .tiempo import ahora, hoy
 from .config import get_settings
-from .services.bienestar import color_total
 from .services.parte_diaria import carga_diaria
 
 _RAIZ = Path(__file__).resolve().parent
@@ -74,16 +73,9 @@ def mes_filter(value) -> str:
     return f"{MESES[value.month].capitalize()} {value.year}"
 
 
-def semana_filter(value) -> str:
-    """Semana del 3 de marzo — así la nombra el profesor cuando habla con el atleta."""
-    if not value:
-        return "—"
-    return f"semana del {value.day} de {MESES[value.month]}"
-
-
 def duracion_filter(minutos) -> str:
-    """95 -> 1 h 35 min. Las cargas semanales llegan a varias horas y en minutos
-    puros no se leen."""
+    """95 -> 1 h 35 min. Las duraciones acumuladas pueden superar la hora y en
+    minutos puros se leen peor."""
     try:
         m = int(minutos or 0)
     except (TypeError, ValueError):
@@ -110,9 +102,6 @@ templates.env.globals["static"] = _static
 templates.env.globals["now"] = ahora
 templates.env.globals["hoy"] = hoy
 templates.env.globals["club"] = get_settings()
-# El color de un total de bienestar (chips, avatares, KPI) sale de los umbrales
-# del servicio, no de números escritos en cada plantilla.
-templates.env.globals["color_bienestar"] = color_total
 templates.env.globals["carga_diaria"] = carga_diaria
 # El filtro se llama «monto» y no «pesos»: el club cobra en bolivianos, y un
 # nombre que dice otra moneda es de las cosas que después nadie se anima a tocar.
@@ -120,6 +109,5 @@ templates.env.filters["monto"] = monto_filter
 templates.env.filters["fecha"] = fecha_filter
 templates.env.filters["fecha_corta"] = fecha_corta_filter
 templates.env.filters["mes"] = mes_filter
-templates.env.filters["semana"] = semana_filter
 templates.env.filters["duracion"] = duracion_filter
 templates.env.filters["mmss"] = mmss_filter

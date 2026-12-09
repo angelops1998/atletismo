@@ -9,9 +9,7 @@ class Settings(BaseSettings):
     algorithm: str = "HS256"
     # La sesión es deslizante (ver SesionDeslizanteMiddleware): mientras la persona
     # use la app la cookie se renueva sola, así que este valor es cuánto puede
-    # estar SIN entrar antes de que le pidan la contraseña de nuevo. Los atletas
-    # entran una vez por semana: con una sesión corta les pediría la contraseña
-    # todas las veces y terminarían no cargando el parte.
+    # estar SIN entrar antes de que le pidan la contraseña de nuevo.
     access_token_expire_minutes: int = 60 * 24 * 60  # 60 días
     https_only: bool = False
     # Compatibilidad con entornos anteriores. /parte ya no consulta esta opción.

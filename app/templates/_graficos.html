@@ -111,48 +111,6 @@
 {% endif %}
 {% endmacro %}
 
-{% macro dispersion(g, eje_x='', eje_y='', nombre='') %}
-{% if g.puntos %}
-{% set titulo_aria = (nombre or 'Gráfico de dispersión') ~ ('. ' ~ eje_x ~ ' frente a ' ~ eje_y if eje_x or eje_y else '') %}
-<figure class="grafico">
-    <div class="grafico-lienzo">
-        <svg viewBox="0 0 {{ g.ancho }} {{ g.alto }}" role="img" aria-label="{{ titulo_aria }}">
-            <title>{{ titulo_aria }}</title>
-            <line class="g-reja" x1="0" y1="{{ g.alto - 6 }}" x2="{{ g.ancho }}" y2="{{ g.alto - 6 }}"/>
-            {% for p in g.puntos %}
-            <circle class="g-disperso" cx="{{ p.x }}" cy="{{ p.y }}" r="5">
-                <title>{{ p.vx }} · {{ p.vy }}</title>
-            </circle>
-            {% endfor %}
-        </svg>
-    </div>
-    <figcaption class="grafico-pie"><span>{{ eje_x }}</span><span>{{ eje_y }}</span></figcaption>
-</figure>
-{% else %}
-<div class="vacio vacio-compacto">
-    {{ icono('estadisticas') }}
-    <p>Sin pares de datos suficientes para graficar.</p>
-</div>
-{% endif %}
-{% endmacro %}
-
-{# Barra horizontal 0–5 para el promedio de cada ítem del cuestionario #}
-{% macro barra_item(etiqueta, valor, maximo=5) %}
-<div class="barra-item">
-    <div class="barra-item-top">
-        <span>{{ etiqueta }}</span>
-        <span class="mono-num">{{ '%.1f'|format(valor) if valor is not none else '—' }}</span>
-    </div>
-    <div class="barra-item-riel">
-        {% if valor is not none %}
-        {% set pct = (valor / maximo * 100)|round %}
-        <div class="barra-item-relleno {{ 'mal' if valor < 2.5 else ('atencion' if valor < 3.5 else 'ok') }}"
-             style="width: {{ pct }}%"></div>
-        {% endif %}
-    </div>
-</div>
-{% endmacro %}
-
 {% macro comparacion(g, nombre='', unidad='', decimales=none) %}
 {% if g.tiene_datos %}
 {% set et_min = g.fecha_min|fecha_corta if g.fecha_min else '' %}

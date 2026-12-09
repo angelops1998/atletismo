@@ -14,20 +14,18 @@ Uso:
     python scripts/seed_demo.py --borrar-demo   # borra SOLO los datos demo
                                                  (requiere --confirmar-borrar-demo)
 
-No modifica el flujo semanal existente (scripts/seed.py) ni datos ajenos al demo.
+No modifica datos ajenos al entorno de demostración.
 """
 
-import random
 import sys
 from datetime import timedelta
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.database import SessionLocal                      # noqa: E402
 from app.models.user import User                           # noqa: E402
-from app.models.parte import ParteSemanal                  # noqa: E402
 from app.models.parte_diaria import ParteDiaria            # noqa: E402
 from app.models.sesion_entrenamiento import SesionEntrenamiento  # noqa: E402
 from app.models.marca import Marca                         # noqa: E402
@@ -35,7 +33,7 @@ from app.models.asistencia import Asistencia               # noqa: E402
 from app.models.pago import Pago                           # noqa: E402
 from app.auth import hash_password, verify_password        # noqa: E402
 from app.services import cobranza, pruebas                 # noqa: E402
-from app.tiempo import hoy, lunes_actual                   # noqa: E402
+from app.tiempo import hoy                                 # noqa: E402
 from scripts.demo_db_identity import (              # noqa: E402
     DatabaseIdentityError,
     validate_before_write,
@@ -212,7 +210,7 @@ def _borrar_datos_demo(db, atleta_ids: list[int], borrar_usuarios: bool = False)
     """
     if not atleta_ids:
         return
-    for modelo in (ParteDiaria, Marca, Pago, Asistencia, ParteSemanal):
+    for modelo in (ParteDiaria, Marca, Pago, Asistencia):
         db.query(modelo).filter(
             modelo.atleta_id.in_(atleta_ids)
         ).delete(synchronize_session=False)
@@ -229,91 +227,90 @@ def _borrar_datos_demo(db, atleta_ids: list[int], borrar_usuarios: bool = False)
 
 
 def _crear_partes_diarios(db, atletas: dict) -> None:
-    """Registros diarios de hoy (y uno ayer) que cubren los escenarios de demo.
+    """Registros diarios McLean recientes que cubren los escenarios de demo.
 
-    1. demo_atleta1: parte completo, entrenó, múltiples sesiones + molestia.
-    2. demo_atleta2: parte sin entrenamiento (entreno_hoy = false).
-    3. demo_atleta3: SIN parte hoy (falta de reporte); sí reportó síntomas ayer.
+    1. demo_atleta1: parte McLean completo, entrenó + molestia en rodillas (y
+       registro previo con sesiones históricas conservadas).
+    2. demo_atleta2: parte McLean sin entrenamiento (descanso, 0 UA) + serie previa.
+    3. demo_atleta3: SIN parte hoy (pendiente); reportó síntomas ayer.
     """
     a1 = atletas["demo_atleta1"]
     a2 = atletas["demo_atleta2"]
     a3 = atletas["demo_atleta3"]
 
-    # 1. Parte completo, varios entrenamientos y una molestia.
-    p1 = ParteDiaria(
-        atleta_id=a1.id, fecha=HOY,
-        sueno_calidad=7, fatiga=4, dolor_muscular=3, estres=4, animo=6,
-        horas_sueno=Decimal("7.5"),
-        hay_molestia=True, molestia_zona=["rodillas"], molestia_zona_otra=None,
-        molestia_dolor=6, afecta_entrenamiento=2,
-        sintomas_enfermedad=False, detalle_sintomas=None,
-        comentarios="Sesión de velocidad y fuerza. Rodillas cargadas al final.",
-        entreno_hoy=True,
+    # Serie previa para demo_atleta1 y registro histórico conservado.
+    p1_prev = ParteDiaria(
+        atleta_id=a1.id, fecha=HOY - timedelta(days=3),
+        version_cuestionario="mclean_1_5",
+        mclean_sueno=4, mclean_fatiga=4, mclean_dolor_muscular=4, mclean_estres=4, mclean_animo=5,
+        horas_sueno=Decimal("8.0"),
+        hay_molestia=False, sintomas_enfermedad=False,
+        entreno_hoy=True, tipo_entrenamiento_diario="aerobico",
+        rpe_diario=5, duracion_total_min=50,
     )
-    db.add(p1)
+    db.add(p1_prev)
     db.flush()
     db.add_all([
         SesionEntrenamiento(
-            parte_diaria_id=p1.id, orden=1,
+            parte_diaria_id=p1_prev.id, orden=1,
             tipo_entrenamiento="velocidad_sprint", duracion_min=45, rpe=7,
             carga_sesion=45 * 7, comentarios_entrenamiento="Series de 60 m.",
         ),
         SesionEntrenamiento(
-            parte_diaria_id=p1.id, orden=2,
+            parte_diaria_id=p1_prev.id, orden=2,
             tipo_entrenamiento="fuerza", duracion_min=60, rpe=6,
             carga_sesion=60 * 6, comentarios_entrenamiento="Tren inferior.",
         ),
     ])
 
-    # 2. Parte sin entrenamiento.
-    p2 = ParteDiaria(
+    # 1. Parte McLean completo hoy, entrenó y reportó molestia.
+    db.add(ParteDiaria(
+        atleta_id=a1.id, fecha=HOY,
+        version_cuestionario="mclean_1_5",
+        mclean_sueno=4, mclean_fatiga=3, mclean_dolor_muscular=3, mclean_estres=4, mclean_animo=4,
+        horas_sueno=Decimal("7.5"),
+        hay_molestia=True, molestia_zona=["rodillas"], molestia_zona_otra=None,
+        molestia_dolor=6, afecta_entrenamiento=2,
+        sintomas_enfermedad=False, detalle_sintomas=None,
+        comentarios="Sesión de velocidad y fuerza. Rodillas cargadas al final.",
+        entreno_hoy=True, tipo_entrenamiento_diario="velocidad",
+        rpe_diario=7, duracion_total_min=65,
+    ))
+
+    # 2. Parte McLean previo y descanso hoy (0 UA).
+    db.add(ParteDiaria(
+        atleta_id=a2.id, fecha=AYER,
+        version_cuestionario="mclean_1_5",
+        mclean_sueno=4, mclean_fatiga=4, mclean_dolor_muscular=4, mclean_estres=4, mclean_animo=4,
+        horas_sueno=Decimal("7.5"),
+        hay_molestia=False, sintomas_enfermedad=False,
+        entreno_hoy=True, tipo_entrenamiento_diario="fuerza",
+        rpe_diario=6, duracion_total_min=45,
+    ))
+    db.add(ParteDiaria(
         atleta_id=a2.id, fecha=HOY,
-        sueno_calidad=8, fatiga=2, dolor_muscular=2, estres=3, animo=7,
+        version_cuestionario="mclean_1_5",
+        mclean_sueno=5, mclean_fatiga=4, mclean_dolor_muscular=5, mclean_estres=4, mclean_animo=5,
         horas_sueno=Decimal("8.0"),
         hay_molestia=False, molestia_zona=None, molestia_zona_otra=None,
         molestia_dolor=None, afecta_entrenamiento=None,
         sintomas_enfermedad=False, detalle_sintomas=None,
         comentarios="Día de descanso, no entrené.",
         entreno_hoy=False,
-    )
-    db.add(p2)
+    ))
 
     # 3. Sin parte hoy (falta de reporte). Ayer sí reportó síntomas.
-    p3 = ParteDiaria(
+    db.add(ParteDiaria(
         atleta_id=a3.id, fecha=AYER,
-        sueno_calidad=4, fatiga=8, dolor_muscular=4, estres=5, animo=3,
+        version_cuestionario="mclean_1_5",
+        mclean_sueno=2, mclean_fatiga=2, mclean_dolor_muscular=3, mclean_estres=3, mclean_animo=2,
         horas_sueno=Decimal("5.5"),
         hay_molestia=False, molestia_zona=None, molestia_zona_otra=None,
         molestia_dolor=None, afecta_entrenamiento=None,
         sintomas_enfermedad=True, detalle_sintomas="Fiebre y tos leve.",
         comentarios="No entrené por malestar.",
         entreno_hoy=False,
-    )
-    db.add(p3)
-
-
-def _crear_partes_semanales(db, atletas: dict) -> None:
-    """Partes semanales de las últimas 4 semanas para el panel del profesor."""
-    lunes = lunes_actual()
-    total = 0
-    for atleta in atletas.values():
-        peso = Decimal("70.0")
-        for i in range(4):
-            semana = lunes - timedelta(weeks=3 - i)
-            peso = (peso + Decimal(str(round(random.uniform(-0.4, 0.4), 1)))).quantize(
-                Decimal("0.1"), rounding=ROUND_HALF_UP)
-            db.add(ParteSemanal(
-                atleta_id=atleta.id, semana=semana,
-                sueno_calidad=4, fatiga=3, dolor_muscular=4, estres=4, animo=4,
-                horas_sueno=Decimal("7.5"),
-                comidas_dia=4, alimentacion_calidad=4, hidratacion_litros=Decimal("2.0"),
-                come_antes_entrenar=True, suplementos=None,
-                peso_kg=peso, sesiones=4, minutos_totales=300, rpe=6,
-                molestias=False, molestia_zona=None, molestia_dolor=None,
-                comentarios=None,
-            ))
-            total += 1
-    print(f"Partes semanales creados/actualizados: {total}.")
+    ))
 
 
 def _crear_marcas(db, atletas: dict) -> None:
@@ -403,7 +400,6 @@ def main() -> None:
         db.commit()
 
         _crear_partes_diarios(db, atletas)
-        _crear_partes_semanales(db, atletas)
         _crear_marcas(db, atletas)
         _crear_asistencias(db, atletas)
         _crear_pagos(db, atletas)

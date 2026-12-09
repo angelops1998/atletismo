@@ -27,7 +27,7 @@ from sqlalchemy.orm.exc import StaleDataError
 from ..models.parte_diaria import MOLESTIA_ZONAS, ParteDiaria
 from ..models.sesion_entrenamiento import SesionEntrenamiento, TIPOS_ENTRENAMIENTO
 from ..models.entrenamiento_principal import EntrenamientoPrincipal
-from ..tiempo import hoy, lunes_de
+from ..tiempo import hoy
 from .parte_diaria_tokens import (
     issue_discard_token,
     issue_edit_state_token,

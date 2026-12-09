@@ -114,7 +114,11 @@ def test_marcas_unidades_filtros_nota_e_intentos_mismo_dia(client, db):
     assert "Serie 1" in html and "Final" in html
     assert "11.20 s" in html and "11.05 s" in html
     assert "0.0 m/s" in html and "+1.4 m/s" in html
-    assert "0.01 s" in html
+    assert "100 m llanos · 0.01 s" in html
+    assert pruebas.precision_texto("100m") == "0.01 s"
+    assert pruebas.precision_texto("largo") == "0.01 m"
+    assert pruebas.precision_texto("21kmarcha") == "1 s (h:mm:ss)"
+    assert pruebas.precision_texto("decatlon") == "1 pt (entero)"
 
 
 def test_pagos_distinciones_m07_month_y_estados_vacios(client, db):

@@ -6,9 +6,9 @@ club entero. Cuando lo que hace falta es sumar unos atletas a una base que ya
 está poblada —para probar una pantalla con más gente, o para mostrarle la app al
 profesor sobre sus propios datos— hay que usar este.
 
-Carga menos que seed.py a propósito: cinco atletas y ocho semanas de partes, sin
-marcas, asistencias ni pagos. Para ver el sistema completo con todas las
-situaciones que detecta, el que sirve es seed.py sobre una base vacía.
+Carga menos que seed.py a propósito: cinco atletas y catorce días de partes
+diarios McLean, sin marcas, asistencias ni pagos. Para ver el sistema completo
+con todas las situaciones que registra, el que sirve es seed.py sobre una base vacía.
 
     python scripts/seed_5_atletas.py
 
@@ -25,13 +25,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.database import SessionLocal                      # noqa: E402
 from app.models.user import User                           # noqa: E402
-from app.models.parte import ParteSemanal                  # noqa: E402
+from app.models.parte_diaria import ParteDiaria            # noqa: E402
 from app.auth import hash_password                         # noqa: E402
 from app.services import cobranza, pruebas                 # noqa: E402
-from app.tiempo import hoy, lunes_actual                   # noqa: E402
+from app.tiempo import hoy                                 # noqa: E402
 
-SEMANAS = 8
+DIAS = 14
 PASSWORD_DEMO = "atletismo123"
+TIPOS_ENTRENAMIENTO = ("aerobico", "lactico", "velocidad", "fuerza")
 
 # (nombre, usuario, categoría, prueba, cuota)
 ATLETAS = [
@@ -73,32 +74,32 @@ def crear_usuarios(db) -> dict:
 
 
 def crear_partes(db, creados: dict) -> None:
-    lunes = lunes_actual()
+    fecha_hoy = hoy()
     total = 0
-    for usuario, atleta in creados.items():
-        peso = round(random.uniform(52, 88), 1)
-        for i in range(SEMANAS):
-            semana = lunes - timedelta(weeks=SEMANAS - 1 - i)
-            peso = round(peso + random.uniform(-0.4, 0.4), 1)
-            db.add(ParteSemanal(
-                atleta_id=atleta.id, semana=semana,
-                sueno_calidad=random.randint(3, 5),
-                dolor_muscular=random.randint(3, 5), estres=random.randint(3, 5),
-                animo=random.randint(3, 5),
+    for _usuario, atleta in creados.items():
+        for i in range(DIAS):
+            dia = fecha_hoy - timedelta(days=DIAS - 1 - i)
+            entreno = dia.weekday() != 6
+            db.add(ParteDiaria(
+                atleta_id=atleta.id,
+                fecha=dia,
+                version_cuestionario="mclean_1_5",
+                mclean_sueno=random.randint(3, 5),
+                mclean_fatiga=random.randint(3, 5),
+                mclean_dolor_muscular=random.randint(3, 5),
+                mclean_estres=random.randint(3, 5),
+                mclean_animo=random.randint(3, 5),
                 horas_sueno=Decimal(str(round(random.uniform(7.0, 8.5), 1))),
-                comidas_dia=random.randint(3, 5),
-                alimentacion_calidad=random.randint(3, 5),
-                hidratacion_litros=Decimal(str(round(random.uniform(1.5, 3.0), 1))),
-                come_antes_entrenar=random.random() > 0.2,
-                peso_kg=Decimal(str(peso)),
-                sesiones=random.randint(4, 5),
-                minutos_totales=random.randint(280, 360),
-                rpe=random.randint(5, 7),
-                molestias=False,
+                entreno_hoy=entreno,
+                tipo_entrenamiento_diario=random.choice(TIPOS_ENTRENAMIENTO) if entreno else None,
+                rpe_diario=random.randint(5, 7) if entreno else None,
+                duracion_total_min=random.randint(45, 75) if entreno else None,
+                hay_molestia=False,
+                sintomas_enfermedad=False,
             ))
             total += 1
     db.commit()
-    print(f"Cargados {total} partes semanales.")
+    print(f"Cargados {total} partes diarios.")
 
 
 def main() -> None:

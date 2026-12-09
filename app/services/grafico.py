@@ -231,7 +231,7 @@ def linea(valores: Sequence[Optional[float]], *, ancho: int = ANCHO, alto: int =
 def barras(valores: Sequence[Optional[float]], *, maximo: float | None = None,
            ancho: int = ANCHO, alto: int = ALTO,
            etiquetas: Sequence[str] | None = None) -> dict:
-    """Barras verticales desde el piso del gráfico (carga semanal, ingresos)."""
+    """Barras verticales desde el piso del gráfico (ingresos, recuentos)."""
     n = len(valores)
     if etiquetas is not None and len(etiquetas) != n:
         raise ValueError("Cada barra debe tener su etiqueta.")
@@ -286,11 +286,7 @@ def barras(valores: Sequence[Optional[float]], *, maximo: float | None = None,
 
 def dispersion(pares: Sequence[tuple[float, float]], *, ancho: int = ANCHO,
                alto: int = ALTO) -> dict:
-    """Nube de puntos para cruzar dos variables (bienestar contra rendimiento).
-
-    Es el gráfico que contesta la pregunta del profesor: "¿las semanas en que
-    duermen bien rinden más?". Ve la relación aunque no haya una fórmula detrás.
-    """
+    """Nube de puntos para cruzar dos variables numéricas."""
     if not pares:
         return {"puntos": [], "ancho": ancho, "alto": alto}
     xs = [p[0] for p in pares]

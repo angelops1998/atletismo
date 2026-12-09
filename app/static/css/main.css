@@ -900,7 +900,6 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .g-barra-vacia { fill: var(--linea-fuerte); opacity: .7; }
 .g-reja { stroke: var(--linea); stroke-width: 1; }
 .g-reja-suave { stroke: var(--linea); stroke-dasharray: 3 4; opacity: .75; }
-.g-disperso { fill: var(--tartan); opacity: .65; }
 .g-eje {
     font-size: 10px;
     fill: var(--tenue);
@@ -949,21 +948,6 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .chispa { width: 120px; flex: 0 0 auto; }
 .chispa svg { height: 34px; }
 .chispa .g-linea { stroke-width: 2; }
-
-/* Barras horizontales del promedio por ítem */
-.barra-item { margin-bottom: 10px; }
-.barra-item-top {
-    display: flex;
-    justify-content: space-between;
-    font-size: 13px;
-    font-weight: 600;
-    margin-bottom: 4px;
-}
-.barra-item-riel { height: 8px; border-radius: 4px; background: var(--superficie-2); border: 1px solid var(--linea); overflow: hidden; }
-.barra-item-relleno { height: 100%; background: var(--tartan); border-radius: 4px; }
-.barra-item-relleno.ok { background: var(--ok); }
-.barra-item-relleno.atencion { background: var(--atencion); }
-.barra-item-relleno.mal { background: var(--mal); }
 
 /* ============================================================
    LOGIN

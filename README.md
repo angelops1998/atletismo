@@ -1,10 +1,10 @@
 # Sistema del club de atletismo
 
 Gestión de los afiliados de un club de atletismo: padrón, cuotas, asistencia,
-marcas y —lo que le da sentido a todo lo demás— un **parte semanal** que cada
-atleta carga desde el celular con cómo durmió, cómo comió y cómo entrenó. El
-sistema convierte esos partes en alertas concretas para el profesor y en
-estadísticas que permiten decidir a quién bajarle la carga y a quién subírsela.
+marcas y un **parte diario** (escala McLean 1–5) que cada atleta carga desde el
+celular con su bienestar, horas de sueño, esfuerzo percibido (RPE), duración,
+molestias y síntomas. El sistema presenta esos partes en el panel docente, la
+ficha individual, las estadísticas diarias y la evolución del atleta.
 
 Incluye además la **página pública** de promoción del club, que es lo único que
 se ve sin cuenta.
@@ -26,12 +26,15 @@ Mismo stack y mismas convenciones que el proyecto `pami`.
 app/
 ├── main.py              middlewares (CSRF, sesión deslizante) y manejadores de error
 ├── auth.py              login, roles y control de la contraseña provisoria
-├── tiempo.py            hora local del club y el lunes de cada semana
-├── models/              users · partes_semanales · marcas · asistencias · pagos
+├── tiempo.py            hora local del club (America/La_Paz) y utilidades de calendario
+├── models/              users · partes_diarios · entrenamientos_principales · sesiones_entrenamiento · marcas · asistencias · pagos · partes_semanales (archivo histórico)
 ├── routers/             una pantalla por archivo
 ├── services/
-│   ├── bienestar.py     cálculos sobre los partes y las series semanales
-│   ├── alertas.py       las reglas que convierten los datos en avisos accionables
+│   ├── parte_diaria.py  validación, tokens, concurrencia y agregaciones diarias
+│   ├── seguimiento_diario.py consultas, filtros y comparaciones docentes diarias
+│   ├── evolucion_atleta.py   resumen y gráficos diarios del atleta
+│   ├── carga_interna.py      carga diaria y semanas calculadas desde días
+│   ├── rpe.py           escala Borg CR10 (1–10) y franjas de intensidad
 │   ├── cobranza.py      estado de cuenta, deuda y cobranza del mes
 │   ├── pruebas.py       catálogo de pruebas de atletismo
 │   └── grafico.py       geometría de los gráficos SVG
@@ -73,10 +76,9 @@ y un `git push origin main` alcanza para publicar.
 .venv/bin/python scripts/seed.py
 ```
 
-Carga un profesor, doce atletas y dieciséis semanas de partes, marcas,
-asistencias y pagos. Están armados para que se vea cada situación que el sistema
-detecta: alguien que no carga el parte, alguien que sube la carga de golpe, una
-molestia arrastrada y tres atletas con deuda.
+Carga un profesor, doce atletas y treinta días de partes diarios McLean, marcas,
+asistencias y pagos, cubriendo partes pendientes, descanso (`0 UA`), molestias,
+síntomas y atletas con deuda.
 
 - Profesor: usuario `profe`, contraseña `profesor123`
 - Atleta: usuario `lfernandez`, contraseña `atletismo123`
@@ -91,56 +93,37 @@ producción.**
 ```
 
 Corren sobre SQLite en memoria: no hace falta Postgres ni el `.env`, y no hay
-forma de que toquen los datos del club. Cubren los cálculos que no se guardan en
-ninguna columna —bienestar, carga, ACWR, deuda— porque si uno se corre de lugar
-no hay nada que lo delate: la pantalla muestra un número plausible y equivocado.
-El resto son regresiones de cosas que estuvieron mal alguna vez y conviene que
-fallen ruidosamente: el control CSRF, la separación de roles, los destinos de
-redirección y los rangos de lo que se carga a mano.
+forma de que toquen los datos del club. Cubren los cálculos diarios —bienestar
+McLean, carga interna (`RPE × minutos`), cobertura nominal, deuda, progreso de
+marcas— junto con concurrencia, aislamiento histórico de `partes_semanales`,
+control CSRF, separación de roles, destinos de redirección y rangos de entrada.
 
 ## Cómo se usa
 
-**El atleta** entra una vez por semana y completa el parte: cuatro preguntas de
-bienestar de 1 a 5, horas de sueño, alimentación, peso, cuánto entrenó y qué tan
-duro le resultó (RPE de 1 a 10, con la escala de descriptores del club) y
-molestias. Le lleva dos minutos. Después ve su propia evolución y sus marcas —
-si no ve para qué sirve lo que carga, deja de cargarlo.
+**El atleta** entra cada día y completa el parte diario McLean: cinco ítems de
+bienestar de 1 a 5, horas de sueño, entrenamiento o descanso (`0 UA`), tipo de
+entrenamiento, esfuerzo percibido (RPE 1 a 10 con la escala de descriptores del
+club), duración total, molestias por zona y síntomas. Después consulta su inicio,
+evolución diaria (7, 30 o 90 días), asistencia, cuota y marcas.
 
-**El profesor** abre el panel y lo primero que ve son las alertas: quién no
-cargó, quién viene con el bienestar bajo, quién reportó dolor, quién subió la
-carga demasiado rápido y quién debe cuotas. Después están las tendencias del
-grupo, el padrón, la lista de asistencia, las marcas y las estadísticas.
-
-### Las alertas
-
-Los umbrales están todos juntos y comentados en `app/services/alertas.py`, para
-poder ajustarlos después de usar el sistema unos meses:
-
-| Alerta | Cuándo salta |
-|---|---|
-| No cargó el parte | No completó la semana en curso |
-| Bienestar bajo | 10 o menos sobre 20, o un 1 en cualquier pregunta |
-| Cayó su bienestar | 20% por debajo de **su propio** promedio de 4 semanas |
-| Reportó una molestia | Dolor 5/10 o más |
-| Duerme poco | Dos semanas seguidas por debajo de 7 h |
-| Subió mucho la carga | Ratio agudo:crónico mayor a 1.5 — riesgo de lesión |
-| Cambio de peso | Más de 3% contra su promedio del último mes |
-| Cuota vencida | Debe uno o más meses |
-
-Cada atleta se compara **consigo mismo** y no con el promedio del club: hay
-chicos que siempre puntúan 3 y otros que siempre puntúan 5, y contra el grupo el
-primero se vería siempre en rojo aunque no haya cambiado nada.
+**El profesor** abre `/panel` para seguir la fecha elegida: partes enviados,
+pendientes aplicables, descansos, reportes con molestias o síntomas e ingresos
+del mes; y profundiza en `/atletas`, `/atletas/{id}`, `/estadisticas`,
+`/asistencia`, `/marcas` y `/pagos`.
 
 ## Decisiones que conviene conocer antes de tocar el código
 
-- **Un parte por semana, identificado por el lunes.** La clave es
-  `(atleta_id, semana)` con `semana` = lunes de esa semana. El atleta que entra
-  el jueves y el que entra el domingo escriben la misma fila, y si vuelve a
-  entrar edita en vez de duplicar. Se puede completar hacia atrás una sola
-  semana: más que eso ya no es un recuerdo, es una invención.
-- **Nada calculado se guarda.** El bienestar total, la carga y la deuda se
-  calculan al vuelo. Con 30 atletas no cuesta nada, y una columna calculada que
-  se desincroniza miente peor que no tenerla.
+- **Un parte por día local, identificado por `(atleta_id, fecha)`.** La fecha la
+  asigna el servidor en `America/La_Paz` (`app/tiempo.py`). Las altas actuales
+  usan McLean (`mclean_1_5`); los partes diarios previos `historico_1_10` y las
+  sesiones individuales conservan su semántica original al editarse el mismo día.
+- **Archivo histórico semanal aislado.** La tabla `partes_semanales`
+  (`ParteSemanal`) se conserva íntegra como historial solo de referencia en
+  esquema, sin consumidores operativos ni migraciones destructivas.
+- **Nada calculado se guarda en el flujo diario actual.** El bienestar McLean, la
+  carga diaria (`rpe_diario × duracion_total_min`), las agregaciones semanales
+  calculadas desde días y la deuda se calculan al vuelo. Los días sin parte y
+  las mediciones incompletas permanecen como ausentes (nunca cero).
 - **La deuda sale de comparar meses.** `users.cobro_desde` contra los `periodo`
   de la tabla `pagos`. Por eso `periodo` (el mes que cubre el pago) es distinto
   de `fecha_pago`: en marzo se cobra marzo y también el febrero que quedó

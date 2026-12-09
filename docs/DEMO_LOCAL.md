@@ -100,7 +100,7 @@ Con la app en ejecución:
 
 - `http://127.0.0.1:8002/` — raíz (redirige al panel o al login según la sesión).
 - `http://127.0.0.1:8002/auth/login` — inicio de sesión.
-- `http://127.0.0.1:8002/panel` — panel del profesor (alertas, padrón, finanzas).
+- `http://127.0.0.1:8002/panel` — panel del profesor (seguimiento diario, incidencias, padrón, finanzas).
 - `http://127.0.0.1:8002/inicio` — pantalla del atleta.
 - `http://127.0.0.1:8002/parte` — parte diario del atleta (solo atletas).
 - `http://127.0.0.1:8002/atletas` — padrón de atletas (solo profesor).
@@ -160,12 +160,11 @@ Si no se puede garantizar un restablecimiento seguro, no se implementa; en ese c
 Cubre las pantallas del profesor y del atleta:
 
 - Padrón de atletas y ficha del atleta (profesor).
-- Partes diarios de hoy:
-  1. `demo_atleta1`: parte completo, entrenó, **múltiples sesiones** y una **molestia** (rodillas, dolor 6/10).
-  2. `demo_atleta2`: parte sin entrenamiento (`entreno_hoy = false`).
+- Partes diarios McLean (`mclean_1_5`) recientes:
+  1. `demo_atleta1`: parte completo de hoy, entrenó y reportó **molestia** (rodillas, dolor 6/10), además de registro previo con sesiones históricas conservadas.
+  2. `demo_atleta2`: parte previo con entrenamiento y **descanso hoy (`0 UA`)** (`entreno_hoy = false`).
   3. `demo_atleta3`: **sin parte hoy** (falta de reporte); reportó **síntomas** (fiebre y tos) ayer.
-- Asistencia, marcas, pagos y estado de cuenta (demo_atleta2 debe el mes en curso, para mostrar deuda).
-- Múltiples semanas de partes semanales para tendencias y alertas del grupo.
+- Asistencia, marcas, pagos y estado de cuenta (`demo_atleta2` debe el mes en curso, para mostrar deuda).
 
 ---
 
