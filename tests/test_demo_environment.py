@@ -23,6 +23,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import pytest
 
 from scripts.demo_db_identity import (
+    DISPOSABLE_DEMO_MARKER,
     DatabaseIdentity,
     DatabaseIdentityError,
     parse_and_validate_database_url,
@@ -199,7 +200,7 @@ def test_verify_database_identity_wrong_engine(mock_create_engine):
 def test_verify_database_identity_accepts_valid_identity(mock_create_engine):
     """verify_database_identity acepta URL válida + servidor conectado correcto."""
     mock_conn = MagicMock()
-    mock_conn.execute.return_value.first.return_value = ("atletismo_demo", "PostgreSQL 15.3")
+    mock_conn.execute.return_value.first.return_value = ("atletismo_demo", "PostgreSQL 15.3", DISPOSABLE_DEMO_MARKER)
     mock_engine = MagicMock()
     mock_engine.connect.return_value.__enter__.return_value = mock_conn
     mock_create_engine.return_value = mock_engine
@@ -262,7 +263,7 @@ def test_validate_before_write_rejects_non_postgresql_engine():
 def test_validate_before_write_accepts_valid_identity():
     """URL válida + servidor conectado correcto -> retorna la identidad."""
     session = MagicMock()
-    session.execute.return_value.first.return_value = ("atletismo_demo", "PostgreSQL 15.3")
+    session.execute.return_value.first.return_value = ("atletismo_demo", "PostgreSQL 15.3", DISPOSABLE_DEMO_MARKER)
     identity = validate_before_write(
         session,
         "postgresql://postgres@localhost:5432/atletismo_demo",
@@ -623,3 +624,31 @@ def test_seed_limpiar_valida_identidad_antes_de_borrar(monkeypatch):
         seed_full.limpiar(sesion)
     sesion.query.assert_not_called()
     sesion.commit.assert_not_called()
+
+
+@pytest.mark.parametrize("marca", [None, "copia local"])
+def test_seed_limpiar_rechaza_base_local_del_mismo_nombre_sin_marca(monkeypatch, marca):
+    import scripts.seed as seed_full
+
+    settings = MagicMock(database_url="postgresql://postgres@127.0.0.1:5432/atletismo_demo")
+    monkeypatch.setattr(seed_full, "get_settings", lambda: settings)
+    sesion = MagicMock()
+    sesion.execute.return_value.first.return_value = ("atletismo_demo", "PostgreSQL 16", marca)
+    with pytest.raises(SystemExit, match="marca de base demo descartable"):
+        seed_full.limpiar(sesion)
+    sesion.execute.assert_called_once()
+    sesion.query.assert_not_called()
+    sesion.commit.assert_not_called()
+
+
+@pytest.mark.parametrize("parametro", ["host", "hostaddr", "service", "dbname"])
+def test_url_demo_rechaza_parametros_que_cambian_el_destino(parametro):
+    with pytest.raises(DatabaseIdentityError, match="parámetros de conexión"):
+        parse_and_validate_database_url(f"postgresql://postgres@localhost/atletismo_demo?{parametro}=otro")
+
+
+@pytest.mark.parametrize("variable", ["PGHOSTADDR", "PGSERVICE"])
+def test_url_demo_rechaza_configuracion_indirecta_de_libpq(monkeypatch, variable):
+    monkeypatch.setenv(variable, "otro")
+    with pytest.raises(DatabaseIdentityError, match=variable):
+        parse_and_validate_database_url("postgresql://postgres@localhost/atletismo_demo")

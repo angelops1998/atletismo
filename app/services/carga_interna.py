@@ -3,6 +3,7 @@ from bisect import bisect_right
 from collections import defaultdict
 from datetime import date, timedelta
 
+from .fechas_registro import MAX_DIAS_RANGO
 from .grafico import calendario_observado
 
 
@@ -32,6 +33,8 @@ def resumen_carga(registros, atletas, desde, hasta, *, altas=None):
         key=lambda r: (r["fecha"], r["atleta_id"]),
     )
     por_semana, por_fecha = defaultdict(list), defaultdict(list)
+    tiene_periodo = desde is not None and hasta is not None
+    omitir_semanas = tiene_periodo and (hasta - desde).days >= MAX_DIAS_RANGO
     aplicables = []
     observadas = [r["carga"] for r in registros if r["carga"] is not None]
     inicios = sorted(altas.get(a) or date.min for a in atletas)
@@ -44,14 +47,16 @@ def resumen_carga(registros, atletas, desde, hasta, *, altas=None):
         valores = por_fecha[fecha]
         if fecha < (altas.get(r["atleta_id"]) or date.min):
             continue
-        por_semana[fecha - timedelta(days=fecha.weekday())].append(r["carga"])
+        if tiene_periodo and not omitir_semanas:
+            por_semana[fecha - timedelta(days=fecha.weekday())].append(r["carga"])
         valores.append(r["carga"])
         aplicables.append(r["carga"])
 
     semanas = []
     total_periodo = None
-    if desde is not None and hasta is not None and atletas:
+    if tiene_periodo and atletas:
         total_periodo = total_completo(aplicables, esperados(desde, hasta))
+    if tiene_periodo and atletas and not omitir_semanas:
         for ordinal in range(desde.toordinal() - desde.weekday(), hasta.toordinal() + 1, 7):
             lunes = date.fromordinal(ordinal)
             fin = date.fromordinal(min(ordinal + 6, date.max.toordinal()))
@@ -64,7 +69,8 @@ def resumen_carga(registros, atletas, desde, hasta, *, altas=None):
     por_dia = {fecha: total_completo(valores, bisect_right(inicios, fecha))
                for fecha, valores in por_fecha.items()}
     fechas = calendario_observado(sorted(por_dia))
-    return dict(registros=registros, semanas=semanas,
+    return dict(registros=registros, semanas=semanas, semanas_omitidas=omitir_semanas,
+                max_dias_semanas=MAX_DIAS_RANGO,
                 serie=[por_dia.get(f) for f in fechas], fechas_serie=fechas,
                 registrada=sum(observadas) if observadas else None,
                 medidos=len(observadas), total_periodo=total_periodo, desde=desde, hasta=hasta)

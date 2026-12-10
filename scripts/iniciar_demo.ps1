@@ -125,6 +125,9 @@ if ($LASTEXITCODE -ne 0) {
 # ---------------------------------------------------------------------------
 # 5. Detectar base de datos PostgreSQL usable (local o Docker aislado)
 # ---------------------------------------------------------------------------
+if ($env:PGHOSTADDR -or $env:PGSERVICE) {
+    throw "Quita PGHOSTADDR y PGSERVICE antes de iniciar la demostración local."
+}
 $pgAvailable = $false
 $pgPsql = Get-Command psql -ErrorAction SilentlyContinue
 $pgCreatedb = Get-Command createdb -ErrorAction SilentlyContinue
@@ -139,8 +142,12 @@ if ($pgPsql -and $pgCreatedb) {
 }
 
 $dockerAvailable = $false
+$dockerEndpoint = $null
 $dockerCmd = Get-Command docker -ErrorAction SilentlyContinue
-if ($dockerCmd) {
+if ($dockerCmd -and -not ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT)) {
+    $dockerEndpoint = & docker context inspect --format '{{.Endpoints.docker.Host}}' 2>$null
+}
+if ($dockerEndpoint -in @('npipe:////./pipe/dockerDesktopLinuxEngine', 'npipe:////./pipe/docker_engine')) {
     $dockerInfo = & docker info 2>$null
     if ($LASTEXITCODE -eq 0 -and $dockerInfo -match "Server:") {
         $dockerAvailable = $true
@@ -158,6 +165,7 @@ if (-not $pgAvailable -and -not $dockerAvailable) {
 # 6. Inicializar o reutilizar la base de datos demo dedicada: atletismo_demo
 # ---------------------------------------------------------------------------
 $dbName = "atletismo_demo"
+$markDemoSql = "COMMENT ON DATABASE atletismo_demo IS 'atletismo:demo-descartable:v1'"
 $dbConnectionString = $null
 $dbPassword = $null
 
@@ -213,11 +221,13 @@ if ($pgAvailable) {
     # 4. Crear solo si no existe y es explícitamente seguro.
     if (-not $dbExists) {
         Write-Host "Creando la base de datos '$dbName' ..." -ForegroundColor Cyan
-        & createdb -h $pgHost -p $pgPort -U $pgUser $dbName 2>$null
+        & createdb -h $pgHost -p $pgPort -U $pgUser --template=template0 $dbName 2>$null
         if ($LASTEXITCODE -ne 0) {
             Write-Host "[ERROR] No se pudo crear la base de datos '$dbName'." -ForegroundColor Red
             exit 1
         }
+        & psql -X -h $pgHost -p $pgPort -U $pgUser -d $dbName -v ON_ERROR_STOP=1 -c $markDemoSql
+        if ($LASTEXITCODE -ne 0) { throw "No se pudo marcar la base de demostración nueva." }
         Write-Host "Base de datos '$dbName' creada." -ForegroundColor Green
     } else {
         Write-Host "La base de datos '$dbName' ya existe; se reutilizará." -ForegroundColor Cyan
@@ -291,6 +301,7 @@ if ($pgAvailable) {
             Write-Host "[ERROR] No se pudo listar los volúmenes de Docker." -ForegroundColor Red
             exit 1
         }
+        $volExists = @($volExists) -contains $volumeName
         if (-not $volExists) {
             & docker volume create $volumeName | Out-Null
             if ($LASTEXITCODE -ne 0) {
@@ -343,12 +354,16 @@ if ($pgAvailable) {
         $ready = $false
         for ($i = 0; $i -lt 30; $i++) {
             Start-Sleep -Seconds 2
-            $pgReady = & docker exec $containerName pg_isready 2>$null
+            & docker exec $containerName pg_isready -h 127.0.0.1 -U $dbUser -d $dbName -q 2>$null
             if ($LASTEXITCODE -eq 0) { $ready = $true; break }
         }
         if (-not $ready) {
             Write-Host "[ERROR] PostgreSQL no estuvo listo a tiempo dentro del contenedor." -ForegroundColor Red
             exit 1
+        }
+        if (-not $volExists) {
+            & docker exec $containerName psql -X -U $dbUser -d $dbName -v ON_ERROR_STOP=1 -c $markDemoSql
+            if ($LASTEXITCODE -ne 0) { throw "No se pudo marcar la base de demostración nueva." }
         }
         Write-Host "PostgreSQL listo en el contenedor aislado." -ForegroundColor Green
     }
@@ -392,7 +407,7 @@ if ($LASTEXITCODE -ne 0) {
     $identityCheck | ForEach-Object { if ($_ -notmatch 'postgresql://') { Write-Host $_ -ForegroundColor Red } }
     exit 1
 }
-$identityCheck | ForEach-Object { if ($_ -eq "DB_OK") { Write-Host "Base de datos verificada (atletismo_demo, localhost, PostgreSQL)." -ForegroundColor Green } }
+$identityCheck | ForEach-Object { if ($_ -eq "DB_OK") { Write-Host "Base PostgreSQL local verificada con marca de demostración descartable." -ForegroundColor Green } }
 
 # ---------------------------------------------------------------------------
 # 7. Ejecutar migraciones hasta el encabezado

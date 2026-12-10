@@ -148,7 +148,8 @@ Si no se puede garantizar un restablecimiento seguro, no se implementa; en ese c
 - Base de datos dedicada: `atletismo_demo`.
 - URL de conexión dedicada, inyectada solo como variable de entorno del proceso (`DATABASE_URL`), nunca escrita en `.env` ni en `.env.example`.
 - La app lee `DATABASE_URL` del entorno (sobrescribe cualquier valor de `.env` si existiera), así que el `.env` del usuario queda intacto.
-- Validación estricta de la URL de conexión (parseo estructural, no substrings): esquema `postgresql://`, host `localhost`/`127.0.0.1`, base de datos exactamente `atletismo_demo`, y verificación de la identidad del servidor realmente conectado (`current_database()` y `version()`). Se rechazan nombres de base incorrectos, hosts remotos, URLs de producción/Supabase, esquemas no soportados y puertos inválidos.
+- La URL exige PostgreSQL, host `localhost` o `127.0.0.1`, base `atletismo_demo` y puerto válido. Se rechazan parámetros en la URL y las anulaciones `PGHOSTADDR` y `PGSERVICE`. Sobre la conexión efectiva se comprueban el nombre, el motor y la marca de aprovisionamiento descartable.
+- El iniciador asigna la marca al crear una base local nueva o un contenedor con un volumen nuevo. Si una base demo anterior carece de la marca, el proceso se detiene antes de migrar o sembrar. Conservá ese entorno y provisioná una instancia demo nueva con almacenamiento independiente.
 - Los registros de demostración se identifican por el dominio de email dedicado `@atletismo.demo.local` más los nombres de usuario estables. El inicializador solo crea/actualiza/borra esos registros; los registros ajenos se preservan.
 - Nunca se conecta a Supabase ni a producción. Nunca se reutiliza una base de datos no identificada.
 - Ninguna contraseña de base de datos, URL completa de conexión ni `SECRET_KEY` se imprime en consola ni se persiste en `.env`.

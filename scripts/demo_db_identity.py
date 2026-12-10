@@ -12,6 +12,7 @@ se detiene la ejecución.
 
 from __future__ import annotations
 
+import os
 import sys
 from dataclasses import dataclass
 from typing import Optional
@@ -21,6 +22,7 @@ from sqlalchemy import create_engine, text
 
 
 DEMO_DB_NAME = "atletismo_demo"
+DISPOSABLE_DEMO_MARKER = "atletismo:demo-descartable:v1"
 APPROVED_HOSTNAMES = ("localhost", "127.0.0.1")
 SUPPORTED_SCHEMES = ("postgresql", "postgres")
 
@@ -60,32 +62,35 @@ def parse_and_validate_database_url(url: str) -> DatabaseIdentity:
     """
     try:
         parsed = urlparse(url)
-    except Exception as exc:
+    except ValueError:
         raise DatabaseIdentityError(
             "No se pudo parsear DATABASE_URL."
-        ) from exc
+        ) from None
 
     if parsed.scheme not in SUPPORTED_SCHEMES:
         raise DatabaseIdentityError(
-            f"DATABASE_URL no usa el esquema postgresql://: {parsed.scheme}"
+            "DATABASE_URL no usa el esquema postgresql://."
         )
 
     if parsed.hostname not in APPROVED_HOSTNAMES:
         raise DatabaseIdentityError(
-            f"DATABASE_URL no apunta a una instancia local aprobada: {parsed.hostname}"
+            "DATABASE_URL no apunta a una instancia local aprobada."
         )
 
     if parsed.path not in (f"/{DEMO_DB_NAME}", DEMO_DB_NAME):
         raise DatabaseIdentityError(
-            f"La base de datos no es '{DEMO_DB_NAME}' (path: {parsed.path})."
+            f"La base de datos no es '{DEMO_DB_NAME}'."
         )
+    # libpq admite parámetros que sustituyen el destino, como hostaddr y service.
+    if "?" in url or "#" in url or os.getenv("PGHOSTADDR") or os.getenv("PGSERVICE"):
+        raise DatabaseIdentityError("El destino demo no admite parámetros de conexión ni PGHOSTADDR o PGSERVICE.")
 
     try:
         puerto = parsed.port
-    except ValueError as exc:
+    except ValueError:
         raise DatabaseIdentityError(
             "Puerto de DATABASE_URL fuera de rango (0-65535)."
-        ) from exc
+        ) from None
     if puerto is not None and puerto == 0:
         raise DatabaseIdentityError("El puerto 0 no es válido para PostgreSQL.")
 
@@ -101,16 +106,20 @@ def parse_and_validate_database_url(url: str) -> DatabaseIdentity:
 def verify_connected_identity(db_session) -> None:
     """Confirma que la conexión activa apunta a PostgreSQL ``atletismo_demo``.
 
-    Ejecuta ``SELECT current_database(), version()`` contra el servidor realmente
-    conectado y compara el nombre de la base y el motor. Nunca imprime la URL
-    completa ni la contraseña.
+    Comprueba el nombre, el motor y la marca de aprovisionamiento descartable
+    en la conexión que luego utilizará la semilla.
     """
     try:
-        row = db_session.execute(text("SELECT current_database(), version()")).first()
-    except Exception as exc:
+        row = db_session.execute(text("""
+            SELECT pg_catalog.current_database(), pg_catalog.version(),
+                   pg_catalog.shobj_description(oid, 'pg_database')
+            FROM pg_catalog.pg_database
+            WHERE datname = pg_catalog.current_database()
+        """)).first()
+    except Exception:
         raise DatabaseIdentityError(
             "No se pudo verificar la identidad del servidor conectado."
-        ) from exc
+        ) from None
 
     if row is None:
         raise DatabaseIdentityError(
@@ -125,6 +134,10 @@ def verify_connected_identity(db_session) -> None:
         )
     if "PostgreSQL" not in version:
         raise DatabaseIdentityError("El motor conectado no es PostgreSQL.")
+    if row[2] != DISPOSABLE_DEMO_MARKER:
+        raise DatabaseIdentityError(
+            "Falta la marca de base demo descartable. Usa una instancia demo recién aprovisionada."
+        )
 
 
 def validate_before_write(db_session, url: str) -> DatabaseIdentity:
@@ -159,18 +172,20 @@ def verify_database_identity(url: str) -> DatabaseIdentity:
             "DATABASE_URL no apunta a la base de demostración aislada local."
         )
 
-    engine = create_engine(url)
+    engine = None
     try:
+        engine = create_engine(url)
         with engine.connect() as conn:
             verify_connected_identity(conn)
     except DatabaseIdentityError:
         raise
-    except Exception as exc:
+    except Exception:
         raise DatabaseIdentityError(
             "No se pudo verificar la identidad del servidor conectado."
-        ) from exc
+        ) from None
     finally:
-        engine.dispose()
+        if engine is not None:
+            engine.dispose()
 
     return identity
 
@@ -186,8 +201,6 @@ def main() -> None:
     Imprime DB_OK si todo cuadra. Sale con código distinto de cero y un
     mensaje sin credenciales si falla.
     """
-    import os
-
     url = os.environ.get("DATABASE_URL", "")
     if not url:
         print("ERROR: DATABASE_URL no está definida.", file=sys.stderr)

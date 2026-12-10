@@ -131,3 +131,45 @@ def test_agregado_no_publica_suma_parcial_ni_semana_recortada():
     assert resumen_carga(rows, [1, 2], lunes, lunes + timedelta(days=6))['serie'] == [None] * 7
     assert resumen_carga(rows[:3], [1], lunes, lunes + timedelta(days=2))['semanas'][0]['total'] is None
     assert resumen_carga(rows, [1], lunes, lunes + timedelta(days=6))['semanas'][0]['total'] == 0
+
+
+def test_desglose_semanal_limita_el_intervalo_inclusivo_sin_perder_metrica_diaria():
+    inicio = date.min
+    fin = inicio + timedelta(days=365)
+    assert len(resumen_carga([], [1], inicio, fin)['semanas']) == 53
+    mayor = resumen_carga([], [1], inicio, fin + timedelta(days=1))
+    assert mayor['semanas_omitidas'] and mayor['semanas'] == []
+
+    fechas = [inicio, date.max]
+    registros = [dict(atleta_id=1, fecha=fecha, entreno_hoy=True,
+                      rpe_diario=5, duracion_total_min=60) for fecha in fechas]
+    extremo = resumen_carga(registros, [1], inicio, date.max)
+    assert extremo['semanas_omitidas'] and extremo['semanas'] == []
+    assert extremo['registrada'] == 600 and extremo['serie'] == [300, None, 300]
+
+
+def test_ficha_con_historial_extremo_conserva_paginacion_detalle_y_filtros(client, db):
+    atleta = crear_usuario(db, username='historial_extremo')
+    docente = crear_usuario(db, username='docente_extremo', role='profesor')
+    bienestar = dict(sueno_calidad=5, fatiga=5, dolor_muscular=5, estres=5, animo=5, horas_sueno=8)
+    antiguo = ParteDiaria(atleta_id=atleta.id, fecha=date.min, entreno_hoy=False,
+                          comentarios='Comentario de la fecha extrema', **bienestar)
+    reciente = date(2026, 12, 1)
+    db.add(antiguo)
+    db.add_all(ParteDiaria(atleta_id=atleta.id, fecha=reciente - timedelta(days=dias),
+                          entreno_hoy=False, **bienestar) for dias in range(20))
+    db.commit()
+    entrar(client, docente)
+    ficha = f'/atletas/{atleta.id}'
+
+    respuesta = client.get(ficha)
+    assert respuesta.status_code == 200
+    assert 'Elegí un período de hasta 366 días' in respuesta.text
+    assert '21 partes · página 1 de 2' in respuesta.text
+    segunda = client.get(f'{ficha}?pagina=2&detalle={antiguo.id}')
+    assert segunda.status_code == 200
+    assert 'Comentario de la fecha extrema' in segunda.text
+    filtrada = client.get(f'{ficha}?desde=0001-01-01&hasta=0001-01-07')
+    assert filtrada.status_code == 200
+    assert 'Elegí un período de hasta 366 días' not in filtrada.text
+    assert '1 partes · página 1 de 1' in filtrada.text

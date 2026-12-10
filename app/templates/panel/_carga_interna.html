@@ -12,12 +12,16 @@
         {{ linea(cargas.grafico, nombre='Evolución de la carga diaria', unidad='UA') }}
         <p class="apunte">Un corte indica mediciones incompletas o fechas sin parte. En estadísticas, cada punto requiere medición de todos los atletas aplicables. Si falta el alta, se exige medición para todo el rango. Descanso registrado equivale a 0 UA.</p>
         <h4>Carga semanal acumulada (lunes a domingo)</h4>
+        {% if cargas.semanas_omitidas %}
+        <p>Elegí un período de hasta {{ cargas.max_dias_semanas }} días para ver la carga semanal. El historial diario está disponible debajo.</p>
+        {% else %}
         <p class="apunte">Solo se considera el período consultado. Semanas recortadas, días sin parte o entrenamientos sin medición completa dejan el total incompleto.</p>
         {% for semana in cargas.semanas %}
         <p>{{ semana.desde|fecha_corta }} – {{ semana.hasta|fecha_corta }}:
             {% if semana.total is none %}<strong>Incompleta</strong> · {{ semana.medidos }}/{{ semana.esperados }} días-atleta medidos
             {% else %}<strong>{{ semana.total }} UA</strong>{% endif %}</p>
         {% else %}<p>No hay semanas para resumir.</p>{% endfor %}
+        {% endif %}
     </div>
     {% if mostrar_mediciones %}
     {% call tabla_responsiva('Mediciones diarias de carga', 'tabla-sticky-primera') %}<table>

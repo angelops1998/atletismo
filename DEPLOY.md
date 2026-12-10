@@ -60,17 +60,17 @@ Guardar la cadena en un gestor de secretos; no copiarla al `.env` de desarrollo.
 
 **Antes del primer arranque, del merge o de activar el despliegue:**
 
+El procedimiento y los criterios vigentes para este candidato están en [ATL-REL-01A](docs/implementacion/ATL-REL-01A.md).
+
 1. Verificar mediante [controles de solo lectura](docs/DESPLIEGUE_SEGURO_MCLEAN.md#verificación-de-solo-lectura) el servicio real, su rama y comandos efectivos, la identidad de Supabase y la revisión Alembic **inicial observada**. No asumir que el Blueprint de esta rama ya está aplicado.
 2. Obtener autorización para el respaldo y ensayar su restauración en un destino aislado, siguiendo el [procedimiento](docs/DESPLIEGUE_SEGURO_MCLEAN.md#respaldo-y-restauración-a-ensayar). Confirmar el inventario y las diferencias antes de continuar.
-3. Comparar la revisión inicial observada con la **revisión objetivo `b395c7281e4a`**. Si no coincide, detenerse: una migración es una operación separada que requiere destino identificado y autorización expresa. La primera revisión de la cadena del repositorio, `d61e48816ec5`, no demuestra cuál es la revisión inicial de la base real; una base nueva puede no tener aún `alembic_version`.
+3. Comparar la revisión inicial observada con la **revisión objetivo `d7e9f103bc24`**. Ante una discrepancia, detenerse y resolverla mediante el procedimiento de ATL-REL-01A. Una migración requiere destino identificado y autorización expresa.
 4. Solo tras la migración autorizada, si fuera necesaria, verificar por separado que el destino tenga la revisión objetivo y que el esquema sea compatible. Obtener autorización para incorporar a `main` y desplegar. Render está configurado para desplegar desde `main`; coordinar antes cualquier despliegue automático.
 
 No aplicar el Blueprint ni iniciar esta versión mientras el esquema compatible y
-las autorizaciones anteriores no estén verificados. Partiendo de
-`e8a4f670c11d`, Alembic aplica `f2a7c94b1d30` (McLean y semántica de duración),
-`a82d51f4c930` (tipos de sesión) y `b395c7281e4a` (tipo diario). Tras identificar
-el destino, comprobar el respaldo restaurado y autorizar la migración, ejecutar
-`alembic upgrade b395c7281e4a` desde el entorno administrativo y verificar con
+las autorizaciones anteriores no estén verificados. Tras identificar el
+destino, comprobar el respaldo restaurado y autorizar la migración, ejecutar
+`alembic upgrade d7e9f103bc24` desde el entorno administrativo y verificar con
 `alembic current`. El arranque en PostgreSQL exige esa revisión. La cuenta de la aplicación necesita
 lectura de `alembic_version`.
 McLean es obligatorio para nuevas altas. Retirar la variable obsoleta

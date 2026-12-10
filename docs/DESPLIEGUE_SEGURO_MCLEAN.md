@@ -1,5 +1,7 @@
 # Preparación de despliegue y recuperación McLean
 
+Esta guía registra la preparación de la fase McLean. Para el candidato actual, consultar [ATL-REL-01A](implementacion/ATL-REL-01A.md) y su revisión objetivo `d7e9f103bc24`.
+
 Este procedimiento requiere responsables y autorización expresa antes de acceder a producción. No ejecutar desde una copia de trabajo sin verificar el destino. El blueprint de esta rama no ejecuta migraciones: esto no cambia automáticamente un servicio de Render ya configurado.
 
 ## Antes de incorporar a main

@@ -390,14 +390,13 @@ def main() -> None:
             return
 
         # Cuentas de demostración (idempotente: crea o actualiza solo cuentas demo).
-        profesor = _ensure_user(db, DEMO_PROFESOR)
+        _ensure_user(db, DEMO_PROFESOR)
         atletas = {a["username"]: _ensure_user(db, a) for a in DEMO_ATLETAS}
-        db.commit()
+        db.flush()
 
         # Registros relacionados de demo: se reinician a un estado conocido.
         atleta_ids = [a.id for a in atletas.values()]
         _borrar_datos_demo(db, atleta_ids, borrar_usuarios=False)
-        db.commit()
 
         _crear_partes_diarios(db, atletas)
         _crear_marcas(db, atletas)
