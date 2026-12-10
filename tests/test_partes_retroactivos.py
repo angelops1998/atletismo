@@ -372,5 +372,9 @@ def test_celebra_la_semana_solo_cuando_incluye_los_siete_partes(client, db):
     assert guardado.context["semana_completa"] == lunes
     assert "incluido el descanso" in guardado.text
     assert "data-delta-domingo" in guardado.text
-    assert "entrenaste el" in guardado.text
+    assert 'aria-live="polite">¿Estás seguro de que entrenaste hoy?</h2>' in guardado.text
+    assert (
+        "<template data-delta-pregunta-final>¿Estás seguro de que entrenaste un domingo por la tarde "
+        "y el entrenador estaba de acuerdo con tu decisión?</template>"
+    ) in guardado.text
     assert "data-delta-domingo" not in client.get(f"/parte?fecha={lunes}").text
