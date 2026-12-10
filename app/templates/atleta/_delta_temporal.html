@@ -1,0 +1,140 @@
+{% from "_iconos.html" import icono %}
+
+{% macro variantes(mensajes) -%}
+<div data-temporal-variantes>
+    <p></p>
+    {% for mensaje in mensajes %}<template>{{ mensaje }}</template>{% endfor %}
+</div>
+{%- endmacro %}
+
+{% macro espera(segundos, mensajes) -%}
+{{ variantes(mensajes) }}
+<div class="delta-temporal-espera" data-temporal-espera="{{ segundos }}">
+    <div class="delta-temporal-pista" aria-hidden="true">{{ icono('corredor') }}</div>
+    <progress max="{{ segundos }}" value="0" aria-label="Tiempo de espera"></progress>
+    <p data-tiempo-restante aria-hidden="true"></p>
+    <p class="sr-only" data-espera-lista role="status"></p>
+</div>
+{%- endmacro %}
+
+{% macro desafio(nombre, retos) -%}
+<div data-temporal-desafio>
+    {% for pregunta, opciones, correcta in retos %}
+    <template>
+        <legend>{{ pregunta }}</legend>
+        {% for opcion in opciones %}
+        <label><input type="radio" name="{{ nombre }}" required{% if loop.index0 == correcta %} data-respuesta{% endif %}> {{ opcion }}</label>
+        {% endfor %}
+    </template>
+    {% endfor %}
+    <fieldset data-temporal-campos disabled></fieldset>
+    <p class="delta-temporal-error" data-temporal-error role="alert" hidden>El sello salió torcido. Probá con otra respuesta.</p>
+</div>
+{%- endmacro %}
+
+<dialog class="delta-dialogo delta-temporal" data-delta-temporal
+        aria-labelledby="delta-temporal-titulo" aria-describedby="delta-temporal-etapa">
+    <form method="dialog">
+        <h2 id="delta-temporal-titulo">Departamento de Viajes Temporales de Delta</h2>
+        <div class="delta-temporal-avance">
+            <p id="delta-temporal-etapa">Etapa <span data-temporal-numero>1</span> de 10</p>
+            <progress max="10" value="1" data-temporal-progreso aria-label="Progreso del procedimiento"></progress>
+        </div>
+
+        <section data-temporal-etapa>
+            <h3 tabindex="-1">Anomalía temporal detectada</h3>
+            {{ variantes([
+                "El calendario encontró un día que todavía no cruzó la meta.",
+                "El cronómetro marcó mañana. Un juez de pista pidió revisar la foto.",
+                "Una fecha intentó salir del carril antes del disparo de largada."
+            ]) }}
+            <p>Podés explorar la oficina ficticia. Tu parte queda abierto en su fecha original.</p>
+        </section>
+
+        <section data-temporal-etapa hidden>
+            <h3 tabindex="-1">Elegí una máquina del tiempo</h3>
+            <fieldset data-temporal-campos disabled>
+                <legend>Vehículos homologados por la oficina imaginaria</legend>
+                <label><input type="radio" name="maquina" required> Cronómetro con marcha atrás</label>
+                <label><input type="radio" name="maquina"> Zapatillas con retorno al futuro</label>
+                <label><input type="radio" name="maquina"> Testigo de relevos a propulsión</label>
+            </fieldset>
+        </section>
+
+        <section data-temporal-etapa hidden>
+            <h3 tabindex="-1">Consulta al entrenador del futuro</h3>
+            {{ espera(5, [
+                "Enviamos la consulta en un testigo de relevos. Todavía va por la curva.",
+                "El entrenador del futuro dejó un mensaje: «Apenas llegue a mañana, contesto».",
+                "La oficina está buscando señal entre el jueves y el viernes."
+            ]) }}
+        </section>
+
+        <section data-temporal-etapa hidden>
+            <h3 tabindex="-1">CAPTCHA simulado</h3>
+            {{ desafio("captcha", [
+                ("¿Con qué empieza una carrera en la pista?", ["Un formulario", "Una largada", "Un sello"], 1),
+                ("¿Qué se entrega en una carrera de relevos?", ["Un certificado", "Un silbato", "El testigo"], 2),
+                ("¿Qué cruzás al terminar la carrera?", ["La línea de meta", "La mesa de entradas", "La aduana del martes"], 0)
+            ]) }}
+        </section>
+
+        <section data-temporal-etapa hidden>
+            <h3 tabindex="-1">Examen de calendario</h3>
+            {{ desafio("examen", [
+                ("¿Qué día viene después del domingo?", ["Sábado", "Lunes", "Miércoles"], 1),
+                ("Si faltan 5 segundos y pasan 2, ¿cuántos quedan?", ["2 segundos", "3 segundos", "7 segundos"], 1),
+                ("¿Cuántos días hay en dos semanas?", ["10 días", "12 días", "14 días"], 2)
+            ]) }}
+        </section>
+
+        <section data-temporal-etapa hidden>
+            <h3 tabindex="-1">Revisión burocrática</h3>
+            {{ espera(10, [
+                "El expediente está dando la vuelta de honor antes de volver a la mesa de entradas.",
+                "Estamos comprobando que cada sello esté en su carril.",
+                "El secretario se llevó el formulario a arbitraje de foto finish."
+            ]) }}
+        </section>
+
+        <section data-temporal-etapa hidden>
+            <h3 tabindex="-1">Declaración jurada temporal</h3>
+            <fieldset data-temporal-campos disabled>
+                <legend>Declaración de ficción reglamentaria</legend>
+                <label><input type="checkbox" required> Juro que no voy a cambiar el resultado de una carrera que todavía no empezó.</label>
+            </fieldset>
+        </section>
+
+        <section data-temporal-etapa data-temporal-accion="Confirmar lo extraordinario" hidden>
+            <h3 tabindex="-1">Confirmación extraordinaria</h3>
+            <p>¿Confirmás que querés solicitar la aprobación de una solicitud que todavía no existe?</p>
+        </section>
+
+        <section data-temporal-etapa hidden>
+            <h3 tabindex="-1">Autorización definitiva</h3>
+            {{ espera(15, [
+                "El comité está esperando el último relevo del calendario.",
+                "El sello está en cámara lenta. Alguien puso el cronómetro en modo maratón.",
+                "Tenemos tres jueces de pista y un calendario. Falta que coincidan los cuatro."
+            ]) }}
+        </section>
+
+        <section data-temporal-etapa hidden>
+            <h3 tabindex="-1">Certificado ficticio de viajero temporal</h3>
+            <p class="delta-temporal-sello">Rechazado</p>
+            {{ variantes([
+                "Motivo: mañana no presentó su documento de identidad.",
+                "Motivo: el futuro todavía no retiró su número de carril.",
+                "Motivo: el calendario llegó fuera de horario a su propia cita."
+            ]) }}
+            <p>La fecha futura sigue inhabilitada. Tu borrador queda en su carril.</p>
+        </section>
+
+        <template data-temporal-textos data-continuar="Continuar" data-cerrar="Volver al parte"
+                  data-lista="La espera terminó. Podés continuar." data-restante="{segundos} s restantes"></template>
+        <div class="delta-dialogo-acciones">
+            <button class="btn" type="button" data-temporal-salir>Abandonar</button>
+            <button class="btn btn-primario" type="submit" data-temporal-avanzar>Continuar</button>
+        </div>
+    </form>
+</dialog>

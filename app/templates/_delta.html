@@ -14,14 +14,15 @@
 </div>
 {%- endmacro %}
 
-{% macro domingo(fecha, es_hoy) -%}
+{% macro domingo(fecha, fecha_hoy) -%}
+{% set dia = fecha|fecha(fecha.year != fecha_hoy.year) %}
 <dialog class="delta-dialogo" data-delta-domingo aria-labelledby="delta-pregunta" aria-describedby="delta-paso">
     <form method="dialog">
         <p class="delta-dialogo-paso" id="delta-paso">
             Confirmación <span data-delta-paso>1</span> de 2
         </p>
-        <h2 id="delta-pregunta" data-delta-pregunta aria-live="polite">¿Estás seguro de que entrenaste hoy?</h2>
-        <template data-delta-pregunta-final>¿Estás seguro de que entrenaste un domingo por la tarde y el entrenador estaba de acuerdo con tu decisión?</template>
+        <h2 id="delta-pregunta" data-delta-pregunta aria-live="polite">{{ '¿Entrenaste hoy?' if fecha == fecha_hoy else '¿Entrenaste el ' ~ dia ~ '?' }}</h2>
+        <template data-delta-pregunta-final>¿Un domingo {{ dia }} por la tarde? ¿Y el entrenador aprobó esa decisión?</template>
         <div class="delta-dialogo-acciones">
             <button class="btn" value="cancelar" autofocus>Cancelar</button>
             <button class="btn btn-primario" value="confirmar" data-delta-confirmar>Continuar</button>

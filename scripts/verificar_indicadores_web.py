@@ -8,9 +8,10 @@ import socket
 import subprocess
 import tempfile
 import threading
-from datetime import timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
+from unittest.mock import patch
 
 import uvicorn
 from sqlalchemy import create_engine
@@ -436,9 +437,9 @@ def verificacion(capturas_dir: Path | None = None):
               await pParteNoJs.locator('label[for="sintomas_enfermedad_si"]').click();
               await pParteNoJs.locator("#detalle_sintomas").fill("Congestión leve");
               await pParteNoJs.locator("#comentarios").fill("Envío completo sin JS");
-              await pParteNoJs.locator('form[method="post"][action="/parte"] button[type=submit]').click();
+              await pParteNoJs.getByRole("button", { name: /^(Enviar parte|Guardar cambios) del / }).click();
               await pParteNoJs.waitForURL("**/parte?fecha=" + d.hoy + "&ok=1");
-              await pParteNoJs.getByText("Ya cargaste el parte de este día. Si algo cambió, corregilo y volvé a guardar.").waitFor();
+              await pParteNoJs.getByRole("heading", { name: "Resumen del parte registrado" }).waitFor();
               if ((await pParteNoJs.locator("#horas_sueno").inputValue()) !== "7.3") throw Error("No persistió horas_sueno sin JS");
               if ((await pParteNoJs.locator("#duracion_total_min").inputValue()) !== "55") throw Error("No persistió duracion_total_min sin JS");
               if ((await pParteNoJs.locator("#molestia_zona_otra").inputValue()) !== "tendón aquiliano") throw Error("No persistió molestia_zona_otra sin JS");
@@ -545,7 +546,7 @@ def verificacion(capturas_dir: Path | None = None):
               await page.locator('label[for="hay_molestia_no"]').click();
               await page.locator('label[for="sintomas_enfermedad_no"]').click();
               await page.locator("#comentarios").fill("Carga retroactiva JS");
-              await page.locator('form[method="post"][action="/parte"] button[type=submit]').click();
+              await page.getByRole("button", { name: /^(Enviar parte|Guardar cambios) del / }).click();
               await page.waitForURL(`**/parte?fecha=${d.ayer}&ok=1`);
               await page.locator(`a.parte-dia[href="/parte?fecha=${d.ayer}"]`).getByText("Registrado").waitFor();
 
@@ -560,7 +561,7 @@ def verificacion(capturas_dir: Path | None = None):
               await page.locator(`a[href="/parte?fecha=${d.ayer}"]`).click();
               await page.waitForURL(`**/parte?fecha=${d.ayer}`);
               await page.locator("#comentarios").fill("Corregido desde evolucion");
-              await page.locator('form[method="post"][action="/parte"] button[type=submit]').click();
+              await page.getByRole("button", { name: /^(Enviar parte|Guardar cambios) del / }).click();
               await page.waitForURL(`**/parte?fecha=${d.ayer}&ok=1`);
               if ((await page.locator("#comentarios").inputValue()) !== "Corregido desde evolucion")
                 throw Error("No persistió edición desde /mis-datos");
@@ -573,7 +574,7 @@ def verificacion(capturas_dir: Path | None = None):
               await pNoJs.goto(d.origen + `/parte?fecha=${d.hist}`);
               await pNoJs.getByText("Escala 1 a 10").waitFor();
               await pNoJs.locator('textarea[name="comentarios"]').fill("Histórico editado sin JS");
-              await pNoJs.locator('form[method="post"][action="/parte"] button[type=submit]').click();
+              await pNoJs.getByRole("button", { name: /^(Enviar parte|Guardar cambios) del / }).click();
               await pNoJs.waitForURL(`**/parte?fecha=${d.hist}&ok=1`);
               if ((await pNoJs.locator('textarea[name="comentarios"]').inputValue()) !== "Histórico editado sin JS")
                 throw Error("No persistió edición histórica incompleta sin JS");
@@ -590,6 +591,25 @@ def verificacion(capturas_dir: Path | None = None):
               await ctxProf.close();
             }"""
             _correr_playwright(playwright, tmp, url, js3)
+            with Session(motor3) as db:
+                viajero = User(username="atleta_ux03", role="atleta", hashed_password=hash_sintetico)
+                db.add(viajero)
+                db.flush()
+                db.add(ParteDiaria(
+                    atleta_id=viajero.id, fecha=datetime(2027, 1, 3).date(),
+                    version_cuestionario="mclean_1_5", mclean_sueno=4, mclean_fatiga=4,
+                    mclean_dolor_muscular=4, mclean_estres=4, mclean_animo=4, horas_sueno=8,
+                    entreno_hoy=True, rpe_diario=6, duracion_total_min=30, tipo_entrenamiento_diario="aerobico",
+                ))
+                db.commit()
+
+            from app.tiempo import TZ
+            viajes = Path(__file__).with_name("verificar_viajes_temporales.js").read_text(encoding="utf-8")
+            datos_viajes = json.dumps({"origen": url, "clave": clave, "capDir": cap_str})
+            fecha_fija = datetime(2027, 1, 10, 14, tzinfo=TZ)
+            with patch("app.tiempo.ahora", return_value=fecha_fija):
+                _correr_playwright(playwright, tmp, url, f"async page => await ({viajes})(page, {datos_viajes})")
+            print("Chrome: confirmaciones dominicales y protocolo ATL-UX-03 verificados.")
             motor3.dispose()
             print("Chrome: indicadores ATL-IMP-03, panel ATL-IMP-04, menú Más sin JS, vistas ATL-IMP-06 y flujo retroactivo ATL-IMP-08 verificados.")
     finally:

@@ -38,7 +38,12 @@
     <div class="card-body">
         <nav class="parte-atajos" aria-label="Navegar por fecha">
             {{ enlace_fecha("Anterior", fecha_anterior) }}
+            {% if contexto_formulario and fecha == fecha_hoy %}
+            <span class="btn" aria-disabled="true" data-siguiente-estatico>Siguiente</span>
+            <button class="btn" type="button" data-siguiente-temporal hidden>Siguiente</button>
+            {% else %}
             {{ enlace_fecha("Siguiente", fecha_siguiente) }}
+            {% endif %}
             {{ enlace_fecha("Hoy", fecha_hoy if hoy_disponible else none) }}
             {{ enlace_fecha("Último día pendiente", ultimo_pendiente) }}
         </nav>
@@ -78,7 +83,14 @@
 {% include "atleta/_parte_resumen.html" %}
 {% endif %}
 {% block formulario %}{% endblock %}
-{% if contexto_formulario and fecha.weekday() == 6 %}
-{{ domingo(fecha, fecha == fecha_hoy) }}
+{% if contexto_formulario %}
+{% include "atleta/_delta_temporal.html" %}
 {% endif %}
+{% if contexto_formulario and fecha.weekday() == 6 %}
+{{ domingo(fecha, fecha_hoy) }}
+{% endif %}
+{% endblock %}
+
+{% block extra_scripts %}
+{% if contexto_formulario %}<script src="{{ static('js/delta-temporal.js') }}"></script>{% endif %}
 {% endblock %}

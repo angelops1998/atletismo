@@ -93,6 +93,71 @@
 .delta-carril summary { padding: 12px 0; min-height: 44px; cursor: pointer; color: var(--gris); }
 .delta-carril p { margin: 0; color: var(--tinta); }
 
+.parte-atajos [hidden],
+.delta-temporal [hidden] { display: none; }
+
+.delta-temporal { width: min(540px, calc(100vw - 32px)); }
+.delta-temporal h2 { color: var(--tartan-texto); }
+.delta-temporal h3 { margin: 12px 0 6px; font-size: 20px; }
+.delta-temporal p { margin: 6px 0; }
+.delta-temporal-avance p { color: var(--gris); font-size: 14px; }
+.delta-temporal progress {
+    display: block;
+    width: 100%;
+    height: 10px;
+    accent-color: var(--tartan);
+}
+.delta-temporal fieldset {
+    min-width: 0;
+    margin: 10px 0 0;
+    padding: 0;
+    border: 0;
+}
+.delta-temporal fieldset label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    margin-top: 6px;
+    padding: 8px 10px;
+    border: 1px solid var(--linea-fuerte);
+    border-radius: var(--r-sm);
+    cursor: pointer;
+}
+.delta-temporal fieldset input { flex: none; accent-color: var(--tartan); }
+.delta-temporal-error { color: var(--mal); }
+.delta-temporal-espera { margin-top: 12px; font-variant-numeric: tabular-nums; }
+.delta-temporal-pista {
+    display: flex;
+    align-items: center;
+    height: 28px;
+    margin-bottom: 6px;
+    color: var(--tartan-texto);
+    border-block: 1px dashed var(--linea-fuerte);
+}
+.delta-temporal-pista svg {
+    width: 22px;
+    height: 22px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+}
+.delta-temporal .delta-temporal-sello {
+    display: inline-block;
+    padding: 4px 10px;
+    color: var(--tartan-texto);
+    font-weight: 800;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    border: 2px solid currentColor;
+    border-radius: var(--r-sm);
+}
+.delta-temporal .delta-dialogo-acciones .btn:disabled {
+    color: var(--gris);
+    background: var(--superficie-2);
+    cursor: default;
+}
+
 @media (prefers-reduced-motion: no-preference) {
     .delta-dialogo[open],
     .delta-aviso-animado .delta-aviso-icono,
@@ -100,5 +165,15 @@
     @keyframes delta-aparecer {
         from { opacity: 0; transform: translateY(5px); }
         to { opacity: 1; transform: translateY(0); }
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .delta-temporal-en-curso .delta-temporal-pista svg {
+        animation: delta-en-pista 900ms ease-in-out infinite alternate;
+    }
+    .delta-temporal-sello { animation: delta-aparecer 220ms ease-out both; }
+    @keyframes delta-en-pista {
+        to { transform: translateX(24px); }
     }
 }

@@ -372,9 +372,44 @@ def test_celebra_la_semana_solo_cuando_incluye_los_siete_partes(client, db):
     assert guardado.context["semana_completa"] == lunes
     assert "incluido el descanso" in guardado.text
     assert "data-delta-domingo" in guardado.text
-    assert 'aria-live="polite">¿Estás seguro de que entrenaste hoy?</h2>' in guardado.text
-    assert (
-        "<template data-delta-pregunta-final>¿Estás seguro de que entrenaste un domingo por la tarde "
-        "y el entrenador estaba de acuerdo con tu decisión?</template>"
-    ) in guardado.text
     assert "data-delta-domingo" not in client.get(f"/parte?fecha={lunes}").text
+
+
+@pytest.mark.parametrize(("dia", "primera", "fecha_breve"), [
+    ("2027-01-10", "¿Entrenaste hoy?", "10 de enero"),
+    ("2027-01-03", "¿Entrenaste el 3 de enero?", "3 de enero"),
+    ("2026-12-27", "¿Entrenaste el 27 de diciembre de 2026?", "27 de diciembre de 2026"),
+])
+def test_preguntas_dominicales_usan_la_fecha_local(client, db, monkeypatch, dia, primera, fecha_breve):
+    reloj = datetime(2027, 1, 10, 14, tzinfo=tiempo.TZ)
+    monkeypatch.setattr(tiempo, "ahora", lambda: reloj)
+    entrar(client, crear_usuario(db))
+
+    parte = client.get("/parte", params={"fecha": dia})
+    assert 'aria-live="polite">' + primera + "</h2>" in parte.text
+    assert (
+        f"<template data-delta-pregunta-final>¿Un domingo {fecha_breve} por la tarde? "
+        "¿Y el entrenador aprobó esa decisión?</template>"
+    ) in parte.text
+
+
+def test_rechazo_de_fechas_futuras_en_get_y_post_firmado(client, db):
+    from app.services.parte_diaria_tokens import issue_daily_form_token
+
+    atleta = crear_usuario(db)
+    entrar(client, atleta)
+    hoy = tiempo.hoy()
+    manana = hoy + timedelta(days=1)
+    body = data(client)
+    body.update(fecha=manana.isoformat(), contexto_formulario=issue_daily_form_token(
+        atleta_id=atleta.id, fecha=manana, registro_id=None,
+    ))
+
+    vigente = client.get("/parte")
+    assert f'max="{hoy.isoformat()}"' in vigente.text
+    assert "data-siguiente-temporal hidden" in vigente.text
+    for respuesta in (client.get("/parte", params={"fecha": manana}), client.post("/parte", data=body)):
+        assert respuesta.status_code == 422
+        assert "data-parte-edicion" not in respuesta.text
+        assert "data-delta-temporal" not in respuesta.text
+    assert db.scalar(select(ParteDiaria)) is None
