@@ -1,3 +1,5 @@
+import {mezclar} from "./delta-rotacion.js";
+
 // Dibujos y comprobaciones de ficción. El formulario del parte no interviene.
 const formas = [
   {nombre: "Luna", dibujo: "M17 3a9 9 0 1 0 4 14A8 8 0 0 1 17 3Z"},
@@ -8,15 +10,6 @@ const formas = [
 
 function elegir(opciones) {
   return opciones[Math.floor(Math.random() * opciones.length)];
-}
-
-function mezclar(opciones) {
-  const lista = [...opciones];
-  for (let i = lista.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [lista[i], lista[j]] = [lista[j], lista[i]];
-  }
-  return lista;
 }
 
 function svg(etiqueta, attrs, texto) {
@@ -32,10 +25,8 @@ function simbolo(forma) {
   return dibujo;
 }
 
-function codigo(campos) {
-  const letras = "ABCDEFGHJKLMNPQRSTUVWXYZ";
-  const numeros = "23456789";
-  const caracteres = mezclar([elegir(letras), elegir(letras), elegir(letras), elegir(numeros), elegir(numeros)]);
+function codigo(campos, alfabeto) {
+  const caracteres = Array.from({length: 5}, () => elegir(alfabeto));
   const dibujo = svg("svg", {viewBox: "0 0 280 74", "aria-hidden": "true"});
   dibujo.append(svg("path", {
     d: "M0 32q38-24 75 0t75 0 75 0 55 0M0 52q40 20 80 0t80 0 80 0 40-9",
@@ -53,19 +44,19 @@ function codigo(campos) {
   return () => entrada.value.toUpperCase().replace(/\s/g, "") === caracteres.join("");
 }
 
-function cuadricula(campos, multiple = true) {
-  const objetivo = elegir(formas);
+function cuadricula(campos, multiple = true, figuras = formas, dibujar = simbolo) {
+  const objetivo = elegir(figuras);
   const muestra = campos.querySelector("[data-reto-muestra]");
-  muestra.append(simbolo(objetivo), objetivo.nombre);
-  const otras = formas.filter(forma => forma !== objetivo);
-  const fichas = multiple ? mezclar([objetivo, objetivo, ...otras, elegir(otras)]) : mezclar(formas);
+  muestra.append(dibujar(objetivo), objetivo.nombre);
+  const otras = figuras.filter(forma => forma !== objetivo);
+  const fichas = multiple ? mezclar([objetivo, objetivo, ...otras, elegir(otras)]) : mezclar(figuras);
   const grupo = campos.querySelector("[data-reto-cuadricula]");
   const botones = fichas.map((forma, indice) => {
     const boton = document.createElement("button");
     boton.type = "button";
     boton.setAttribute("aria-pressed", "false");
     boton.setAttribute("aria-label", "Casilla " + (indice + 1) + ": " + forma.nombre);
-    boton.append(simbolo(forma), forma.nombre);
+    boton.append(dibujar(forma), forma.nombre);
     boton.addEventListener("click", () => {
       const activar = boton.getAttribute("aria-pressed") === "false";
       if (!multiple) grupo.querySelectorAll("button").forEach(casilla => casilla.setAttribute("aria-pressed", "false"));
@@ -75,6 +66,52 @@ function cuadricula(campos, multiple = true) {
     return boton;
   });
   return () => botones.every((boton, indice) => (boton.getAttribute("aria-pressed") === "true") === (fichas[indice] === objetivo));
+}
+
+const escenas = formas.map((figura, indice) => {
+  const fondo = formas[(indice + 1) % formas.length];
+  return {nombre: figura.nombre + " con " + fondo.nombre, figura, fondo};
+});
+
+function escena(forma) {
+  const dibujo = svg("svg", {viewBox: "0 0 60 36", "aria-hidden": "true"});
+  dibujo.append(svg("rect", {x: 1, y: 1, width: 58, height: 34, rx: 5}));
+  dibujo.append(
+    svg("path", {d: forma.figura.dibujo, transform: "translate(6 3)"}),
+    svg("path", {d: forma.fondo.dibujo, transform: "translate(33 13) scale(.85)"})
+  );
+  return dibujo;
+}
+
+function secuencia(campos) {
+  const referencia = mezclar(formas).slice(0, 3);
+  const original = campos.querySelector("[data-reto-secuencia-original]");
+  const grupo = campos.querySelector("[data-reto-secuencia-opciones]");
+  const salida = campos.querySelector("[data-reto-secuencia-respuesta]");
+  let elegidos = [];
+
+  referencia.forEach(forma => {
+    const elemento = document.createElement("li");
+    elemento.append(simbolo(forma), forma.nombre);
+    original.append(elemento);
+  });
+
+  mezclar(formas).forEach(forma => {
+    const boton = document.createElement("button");
+    boton.type = "button";
+    boton.append(simbolo(forma), forma.nombre);
+    boton.addEventListener("click", () => {
+      if (elegidos.length === referencia.length) return;
+      elegidos.push(forma);
+      salida.textContent = elegidos.map(figura => figura.nombre).join(", ");
+    });
+    grupo.append(boton);
+  });
+  campos.querySelector("[data-reto-secuencia-borrar]").addEventListener("click", () => {
+    elegidos = [];
+    salida.textContent = "";
+  });
+  return () => elegidos.length === referencia.length && elegidos.every((forma, i) => forma === referencia[i]);
 }
 
 function deslizante(campos) {
@@ -117,10 +154,19 @@ function casilla(campos) {
   return () => entrada.checked && coincide();
 }
 
-const retos = {codigo, cuadricula, deslizante, casilla};
+const retos = {
+  numero: campos => codigo(campos, "23456789"),
+  letras: campos => codigo(campos, "ABCDEFGHJKLMNPQRSTUVWXYZ"),
+  cuadricula,
+  imagenes: campos => cuadricula(campos, false, escenas, escena),
+  secuencia,
+  deslizante,
+  casilla
+};
 
-export function prepararReto(nodo) {
+export function prepararReto(nodo, plantilla) {
   const campos = nodo.querySelector("fieldset");
-  campos.replaceChildren(nodo.querySelector("[data-reto-cuerpo]").content.cloneNode(true));
-  return retos[nodo.dataset.temporalDesafio](campos);
+  campos.replaceChildren(plantilla.content.cloneNode(true));
+  nodo.dataset.temporalDesafio = plantilla.dataset.retoTipo;
+  return retos[plantilla.dataset.retoTipo](campos);
 }

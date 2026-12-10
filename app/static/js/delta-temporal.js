@@ -1,4 +1,5 @@
 import {prepararReto} from "./delta-retos.js";
+import {crearRotacion, mezclar} from "./delta-rotacion.js";
 
 (function () {
   "use strict";
@@ -14,7 +15,14 @@ import {prepararReto} from "./delta-retos.js";
   var avance = modal.querySelector("[data-temporal-avanzar]");
   var numero = modal.querySelector("[data-temporal-numero]");
   var progreso = modal.querySelector("[data-temporal-progreso]");
-  var resolucion = modal.querySelector("[data-temporal-resolucion]");
+  var resolucion = modal.querySelector("[data-resolucion-contenido]");
+  var certificados = new Map(Array.from(modal.querySelectorAll("[data-resolucion-id]"), plantilla =>
+    [plantilla.dataset.resolucionId, plantilla]));
+  var retos = new Map(Array.from(modal.querySelectorAll("[data-reto-tipo]"), plantilla =>
+    [plantilla.dataset.retoTipo, plantilla]));
+  var rotacion = crearRotacion([...certificados.keys()], [...retos.keys()]);
+  var transportes = modal.querySelector("[data-temporal-transportes]");
+  var transporteBase = Array.from(transportes.querySelectorAll("label"));
   var ultimaVariante = new WeakMap();
   var comprobarReto = new Map();
   var reaccion = modal.querySelector("[data-temporal-reaccion]");
@@ -36,16 +44,20 @@ import {prepararReto} from "./delta-retos.js";
   }
 
   function cambiarMensaje(nodo) {
-    nodo.querySelector("p").replaceChildren(variante(nodo));
+    nodo.firstElementChild.replaceChildren(variante(nodo));
   }
 
   function configurarIntento() {
     formulario.reset();
     reaccion.hidden = true;
     modal.querySelectorAll("[data-temporal-variantes]").forEach(cambiarMensaje);
-    resolucion.querySelector("[data-resolucion-contenido]").replaceChildren(variante(resolucion));
-    modal.querySelectorAll("[data-temporal-desafio]").forEach(function (nodo) {
-      comprobarReto.set(nodo, prepararReto(nodo));
+    resolucion.replaceChildren();
+    transportes.querySelectorAll("label").forEach(opcion => opcion.remove());
+    transportes.append(...mezclar([...transporteBase, variante(transportes).firstElementChild]));
+    var estaciones = Array.from(modal.querySelectorAll("[data-temporal-desafio]"));
+    var recorrido = rotacion.prepararRecorrido(estaciones.length);
+    estaciones.forEach(function (nodo, puesto) {
+      comprobarReto.set(nodo, prepararReto(nodo, retos.get(recorrido[puesto])));
       nodo.querySelector("[data-temporal-error]").hidden = true;
     });
   }
@@ -100,6 +112,10 @@ import {prepararReto} from "./delta-retos.js";
       if (campos) campos.disabled = panel !== etapa;
     });
     var ultimo = indice === etapas.length - 1;
+    if (ultimo) {
+      var aprobado = certificados.get(rotacion.emitirCertificado());
+      resolucion.replaceChildren(aprobado.content.cloneNode(true));
+    }
     modal.classList.toggle("delta-temporal-final", ultimo);
     modal.setAttribute("aria-labelledby", ultimo ? "delta-certificado-sello delta-certificado-titulo" : "delta-temporal-titulo");
     if (ultimo) modal.removeAttribute("aria-describedby");
@@ -137,7 +153,7 @@ import {prepararReto} from "./delta-retos.js";
 
   formulario.addEventListener("submit", function (evento) {
     evento.preventDefault();
-    if (avance.disabled || avance.hidden) return;
+    if (!modal.open || avance.disabled || avance.hidden) return;
     var reto = etapas[indice].querySelector("[data-temporal-desafio]");
     if (reto && !comprobarReto.get(reto)()) {
       var error = reto.querySelector("[data-temporal-error]");
@@ -150,7 +166,7 @@ import {prepararReto} from "./delta-retos.js";
   });
   formulario.addEventListener("change", function (evento) {
     if (!evento.target.matches("input[data-reaccion]")) return;
-    reaccion.textContent = evento.target.dataset.reaccion;
+    reaccion.replaceChildren(variante(evento.target.closest("label")));
     reaccion.hidden = false;
   });
   salida.addEventListener("click", function () { modal.close(); });

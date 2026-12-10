@@ -24,6 +24,19 @@
 ], "data-temporal-error") }}
 {%- endmacro %}
 
+{% macro reto() -%}
+<div class="delta-reto" data-temporal-desafio>
+    <fieldset data-temporal-campos disabled></fieldset>
+    {{ error_reto() }}
+</div>
+{%- endmacro %}
+
+{% macro transporte(nombre, respuestas) -%}
+<label class="delta-temporal-opcion"><input type="radio" name="maquina" required data-reaccion> {{ nombre }}
+    {% for respuesta in respuestas %}<template>{{ respuesta }}</template>{% endfor %}
+</label>
+{%- endmacro %}
+
 <dialog class="delta-dialogo delta-temporal" data-delta-temporal
         aria-labelledby="delta-temporal-titulo" aria-describedby="delta-temporal-etapa">
     <form method="dialog">
@@ -57,15 +70,16 @@
             ]) }}
             <fieldset data-temporal-campos disabled>
                 <legend>Medio de transporte</legend>
-                {% for nombre, respuesta in [
-                    ("DeLorean", "Bien. La nafta del futuro corre por tu cuenta."),
-                    ("Cabina telefónica azul", "Parece chica. Hacé de cuenta que no dijimos nada."),
-                    ("Agujero de gusano", "¿Ida y vuelta? Mejor dejá la vuelta abierta."),
-                    ("Otra línea temporal", "En esa capaz ya aprobaron tu solicitud."),
-                    ("Información clasificada", "Perfecto. El formulario también se va a hacer el misterioso.")
-                ] %}
-                <label class="delta-temporal-opcion"><input type="radio" name="maquina" required data-reaccion="{{ respuesta }}"> {{ nombre }}</label>
-                {% endfor %}
+                <div data-temporal-transportes>
+                    {{ transporte("DeLorean", ["Bien. La nafta del futuro corre por tu cuenta.", "¿Trajiste el condensador? Acá quedó fuera de presupuesto."]) }}
+                    {{ transporte("Cabina telefónica azul", ["Parece chica. Hacé de cuenta que no dijimos nada.", "No hay cobertura. Irónico, para ser una cabina."]) }}
+                    {{ transporte("Agujero de gusano", ["¿Ida y vuelta? Mejor dejá la vuelta abierta.", "Hay un desvío. El plano se lo tragó el agujero."]) }}
+                    {{ transporte("Otra línea temporal", ["En esa capaz ya aprobaron tu solicitud.", "Allá también hay formularios. Lo sentimos."]) }}
+                    {{ transporte("Información clasificada", ["Perfecto. El formulario también se va a hacer el misterioso.", "Avisanos en secreto si llegás. No nos digas cuándo."]) }}
+                    <template>{{ transporte("Ascensor temporal", ["El botón de mañana no prende.", "Si se detiene en ayer, no abras la puerta."]) }}</template>
+                    <template>{{ transporte("Portal de segunda mano", ["El vendedor dijo «casi nuevo». No especificó en qué año.", "Conservá el recibo. El portal suele perderlo."]) }}</template>
+                    <template>{{ transporte("Transbordador de cortesía", ["Sale cuando termina el papeleo. Qué valiente.", "La cortesía termina antes del despegue."]) }}</template>
+                </div>
                 <p class="delta-temporal-reaccion" data-temporal-reaccion role="status" hidden></p>
             </fieldset>
         </section>
@@ -91,40 +105,19 @@
                 "No te preocupes. A nosotros también nos salió torcida la primera copia.",
                 "Es un CAPTCHA simulado. No sabe quién sos y tampoco le interesa."
             ]) }}
-            <div class="delta-reto" data-temporal-desafio="codigo">
-                <template data-reto-cuerpo>
-                    <legend>CAPTCHA simulado · Copiá las letras y los números</legend>
-                    <div class="delta-reto-lamina" data-reto-codigo></div>
-                    <details class="delta-reto-alternativa">
-                        <summary>Leer el código en texto</summary>
-                        <p data-reto-codigo-texto></p>
-                    </details>
-                    <label for="delta-codigo">Código de la fotocopia</label>
-                    <input type="text" id="delta-codigo" autocomplete="off" autocapitalize="characters" spellcheck="false">
-                </template>
-                <fieldset data-temporal-campos disabled></fieldset>
-                {{ error_reto() }}
-            </div>
+            {{ reto() }}
         </section>
 
         <section data-temporal-etapa hidden>
             <h3 tabindex="-1">Comprobación visual</h3>
             {{ variantes([
-                "Marcá las formas que te pide la ficha. Es un trámite, no un examen.",
+                "Seguí la consigna de la ficha. Es un trámite, no un examen.",
                 "El archivador mezcló todo. Qué sorpresa.",
                 "Pedimos fotos del futuro. Nos mandaron dibujitos.",
                 "La oficina compró un catálogo de símbolos. Había que amortizarlo.",
                 "Sí, otro CAPTCHA. A nosotros tampoco nos gusta."
             ]) }}
-            <div class="delta-reto" data-temporal-desafio="cuadricula">
-                <template data-reto-cuerpo>
-                    <legend>Marcá todas las casillas con este símbolo</legend>
-                    <div class="delta-reto-muestra" data-reto-muestra></div>
-                    <div class="delta-reto-cuadricula" data-reto-cuadricula role="group" aria-label="Casillas de símbolos"></div>
-                </template>
-                <fieldset data-temporal-campos disabled></fieldset>
-                {{ error_reto() }}
-            </div>
+            {{ reto() }}
         </section>
 
         <section data-temporal-etapa hidden>
@@ -147,52 +140,34 @@
                 "Sí, estos términos los escribimos antes de que ocurriera el problema.",
                 "La oficina acepta sugerencias. En el futuro, quizá.",
                 "Solo cuatro cláusulas. El resto se perdió en una paradoja.",
-                "Para aceptar, encajá la pieza. Es lo más sencillo del trámite."
+                "Para aceptar, pasá el control de abajo. Es lo más sencillo del trámite."
             ]) }}
             <ul class="delta-temporal-terminos">
-                <li>Me comprometo a no dar spoilers del futuro.</li>
-                <li>Comprendo que Delta no cubre daños ocasionados por paradojas temporales.</li>
-                <li>Acepto que el entrenador de esta dimensión tiene la última palabra.</li>
-                <li>Reconozco que probablemente habría sido más fácil esperar hasta mañana.</li>
+                {% for clausulas in [
+                    ["Me comprometo a no dar spoilers del futuro.", "Prometo no contar el final de un día que todavía no empezó.", "Los spoilers del futuro quedan en el futuro."],
+                    ["Comprendo que Delta no cubre daños ocasionados por paradojas temporales.", "Acepto hacerme cargo si una paradoja pierde mi equipaje.", "Delta no indemniza viajes que técnicamente nunca ocurrieron."],
+                    ["Acepto que el entrenador de esta dimensión tiene la última palabra.", "Una firma del entrenador del futuro no sustituye la de acá.", "Si mis dos entrenadores discrepan, decide el de esta dimensión."],
+                    ["Reconozco que probablemente habría sido más fácil esperar hasta mañana.", "Admito que el botón Hoy hacía todo esto bastante más fácil.", "Si mañana llega durante el trámite, acepto la ironía."]
+                ] %}
+                <li data-temporal-variantes><span></span>
+                    {% for clausula in clausulas %}<template>{{ clausula }}</template>{% endfor %}
+                </li>
+                {% endfor %}
             </ul>
-            <div class="delta-reto" data-temporal-desafio="deslizante">
-                <template data-reto-cuerpo>
-                    <legend>Deslizá la pieza hasta el hueco</legend>
-                    <div class="delta-reto-lamina" data-reto-pieza></div>
-                    <label for="delta-deslizador">Posición de la pieza</label>
-                    <input type="range" id="delta-deslizador" min="1" max="6" step="1" value="1"
-                           aria-describedby="delta-puesto-objetivo">
-                    <p id="delta-puesto-objetivo" data-reto-objetivo></p>
-                    <p data-reto-posicion aria-hidden="true"></p>
-                </template>
-                <fieldset data-temporal-campos disabled></fieldset>
-                {{ error_reto() }}
-            </div>
+            {{ reto() }}
         </section>
 
         <section data-temporal-etapa data-temporal-accion="Confirmar lo extraordinario" hidden>
             <h3 tabindex="-1">Confirmación extraordinaria</h3>
             {{ variantes([
-                "Una casilla más. Prometer que es la última requiere otra casilla.",
+                "Un control más. Prometer que es el último requiere otro formulario.",
                 "Antes alcanzaba con un sí. Después hubo una reunión.",
                 "A estas alturas ya es algo personal, ¿no?",
                 "Esto lo pidió el comité de simplificación.",
                 "Confirmá la confirmación. Sí, nosotros también lo leímos.",
-                "Marcá la casilla. Lo que pase después es culpa del formulario."
+                "Completá el control. Lo que pase después es culpa del formulario."
             ]) }}
-            <div class="delta-reto" data-temporal-desafio="casilla">
-                <template data-reto-cuerpo>
-                    <legend>Confirmá que seguís acá</legend>
-                    <label class="delta-temporal-opcion"><input type="checkbox" data-reto-casilla> Sigo acá. En esta línea temporal.</label>
-                    <div data-reto-adicional hidden>
-                        <p>Perfecto. Humano, aparentemente. Ahora marcá el símbolo del comprobante.</p>
-                        <div class="delta-reto-muestra" data-reto-muestra></div>
-                        <div class="delta-reto-cuadricula" data-reto-cuadricula role="group" aria-label="Comprobación de la casilla"></div>
-                    </div>
-                </template>
-                <fieldset data-temporal-campos disabled></fieldset>
-                {{ error_reto() }}
-            </div>
+            {{ reto() }}
         </section>
 
         <section data-temporal-etapa hidden>
@@ -222,7 +197,7 @@
                     ("Hemos consultado con tu yo del futuro.", "Dice que todavía no entrenaste.", "Caso cerrado."),
                     ("Solicitud denegada por motivos técnicos.", "Mañana todavía no existe.", "Disculpa las molestias.")
                 ] %}
-                <template>
+                <template data-resolucion-id="{{ loop.index0 }}">
                     <h3 id="delta-certificado-titulo" tabindex="-1">{{ principal }}</h3>
                     <p class="delta-certificado-secundaria">{{ secundaria }}</p>
                     <p class="delta-certificado-cierre">{{ cierre }}</p>
@@ -230,6 +205,55 @@
                 {% endfor %}
             </div>
         </section>
+
+        {% for tipo, instruccion in [("numero", "Copiá los números"), ("letras", "Copiá las letras")] %}
+        <template data-reto-tipo="{{ tipo }}">
+            <legend>CAPTCHA simulado · {{ instruccion }}</legend>
+            <div class="delta-reto-lamina" data-reto-codigo></div>
+            <details class="delta-reto-alternativa">
+                <summary>Leer el código en texto</summary>
+                <p data-reto-codigo-texto></p>
+            </details>
+            <label for="delta-codigo-{{ tipo }}">Código de la fotocopia</label>
+            <input type="text" id="delta-codigo-{{ tipo }}" autocomplete="off" autocapitalize="characters"
+                   spellcheck="false"{% if tipo == "numero" %} inputmode="numeric"{% endif %}>
+        </template>
+        {% endfor %}
+        <template data-reto-tipo="cuadricula">
+            <legend>Marcá todas las casillas con este símbolo</legend>
+            <div class="delta-reto-muestra" data-reto-muestra></div>
+            <div class="delta-reto-cuadricula" data-reto-cuadricula role="group" aria-label="Casillas de símbolos"></div>
+        </template>
+        <template data-reto-tipo="deslizante">
+            <legend>Deslizá la pieza hasta el hueco</legend>
+            <div class="delta-reto-lamina" data-reto-pieza></div>
+            <label for="delta-deslizador">Posición de la pieza</label>
+            <input type="range" id="delta-deslizador" min="1" max="6" step="1" value="1"
+                   aria-describedby="delta-puesto-objetivo">
+            <p id="delta-puesto-objetivo" data-reto-objetivo></p>
+            <p data-reto-posicion aria-hidden="true"></p>
+        </template>
+        <template data-reto-tipo="casilla">
+            <legend>Confirmá que seguís acá</legend>
+            <label class="delta-temporal-opcion"><input type="checkbox" data-reto-casilla> Sigo acá. En esta línea temporal.</label>
+            <div data-reto-adicional hidden>
+                <p>Perfecto. Humano, aparentemente. Ahora marcá el símbolo del comprobante.</p>
+                <div class="delta-reto-muestra" data-reto-muestra></div>
+                <div class="delta-reto-cuadricula" data-reto-cuadricula role="group" aria-label="Comprobación de la casilla"></div>
+            </div>
+        </template>
+        <template data-reto-tipo="imagenes">
+            <legend>Buscá la imagen igual a la muestra</legend>
+            <div class="delta-reto-muestra delta-reto-imagenes" data-reto-muestra></div>
+            <div class="delta-reto-cuadricula delta-reto-imagenes" data-reto-cuadricula role="group" aria-label="Imágenes para comparar"></div>
+        </template>
+        <template data-reto-tipo="secuencia">
+            <legend>Copiá esta secuencia de izquierda a derecha</legend>
+            <ol class="delta-reto-secuencia" data-reto-secuencia-original aria-label="Secuencia de referencia"></ol>
+            <div class="delta-reto-cuadricula" data-reto-secuencia-opciones role="group" aria-label="Símbolos para repetir"></div>
+            <p>Tu secuencia: <output data-reto-secuencia-respuesta></output></p>
+            <button class="btn btn-sm" type="button" data-reto-secuencia-borrar>Borrar selección</button>
+        </template>
 
         <template data-temporal-textos data-continuar="Continuar" data-cerrar="Volver al parte"
                   data-lista="La espera terminó. Podés continuar."

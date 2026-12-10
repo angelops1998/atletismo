@@ -247,6 +247,23 @@
     stroke: currentColor;
     stroke-width: 1.5;
 }
+.delta-reto-imagenes svg { width: min(100%, 56px); height: auto; }
+.delta-reto-imagenes button { font-size: 12px; }
+.delta-reto-secuencia {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    list-style: none;
+    padding: 6px 0;
+}
+.delta-reto-secuencia li {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px;
+    font-size: 12px;
+}
+.delta-reto-secuencia svg { width: 20px; height: 20px; fill: none; stroke: currentColor; }
 .delta-reto-guia { stroke: var(--gris); }
 .delta-reto-marca { fill: var(--gris); }
 .delta-reto-hueco { stroke: var(--tinta); stroke-dasharray: 3 2; fill: var(--papel); }
