@@ -23,12 +23,18 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from app.config import get_settings                        # noqa: E402
 from app.database import SessionLocal                      # noqa: E402
 from app.models.user import User                           # noqa: E402
 from app.models.parte_diaria import ParteDiaria            # noqa: E402
 from app.auth import hash_password                         # noqa: E402
 from app.services import cobranza, pruebas                 # noqa: E402
 from app.tiempo import hoy                                 # noqa: E402
+from scripts.demo_db_identity import (                     # noqa: E402
+    DatabaseIdentityError,
+    parse_and_validate_database_url,
+    validate_before_write,
+)
 
 DIAS = 14
 PASSWORD_DEMO = "atletismo123"
@@ -102,10 +108,27 @@ def crear_partes(db, creados: dict) -> None:
     print(f"Cargados {total} partes diarios.")
 
 
+def _es_entorno_demo(db=None) -> None:
+    """Valida que el destino sea exclusivamente la base descartable local."""
+    settings = get_settings()
+    try:
+        if db is None:
+            parse_and_validate_database_url(settings.database_url)
+        else:
+            validate_before_write(db, settings.database_url)
+    except DatabaseIdentityError as exc:
+        raise SystemExit(
+            "[ERROR] " + str(exc) + "\n"
+            "El seed solo escribe sobre la base descartable de demostración."
+        )
+
+
 def main() -> None:
+    _es_entorno_demo()
     random.seed(7)
     db = SessionLocal()
     try:
+        _es_entorno_demo(db)
         creados = crear_usuarios(db)
         if creados:
             crear_partes(db, creados)

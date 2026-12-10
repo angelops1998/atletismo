@@ -63,7 +63,7 @@ def fecha_corta_filter(value) -> str:
     """03/03/26 — para las tablas, donde el nombre del mes no entra."""
     if not value:
         return "—"
-    return value.strftime("%d/%m/%y")
+    return f"{value.day:02d}/{value.month:02d}/{value.year % 100:02d}"
 
 
 def mes_filter(value) -> str:

@@ -1,5 +1,5 @@
 """Tomar lista de un día de entrenamiento."""
-from datetime import timedelta
+from datetime import date, timedelta
 from urllib.parse import urlencode
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -70,7 +70,7 @@ async def lista(request: Request, fecha: str | None = None,
 
     # Cuánto vino cada uno en el último mes: un atleta que baja la asistencia
     # normalmente está por dejar el club, y conviene llamarlo antes de que se vaya.
-    desde = dia - timedelta(days=DIAS_RESUMEN)
+    desde = date.fromordinal(max(date.min.toordinal(), dia.toordinal() - DIAS_RESUMEN))
     historial = (db.query(Asistencia)
                  .filter(Asistencia.fecha >= desde, Asistencia.fecha <= dia).all())
     conteo: dict[int, list[int]] = {}
@@ -106,7 +106,8 @@ async def lista(request: Request, fecha: str | None = None,
     solo_filtros = urlencode([p for p in (("categoria", categoria), ("q", q)) if p[1]])
     return templates.TemplateResponse(request, "panel/asistencia.html", {
         "user": user, "dia": dia, "filas": filas, "estados": ESTADOS,
-        "anterior": dia - timedelta(days=1), "siguiente": dia + timedelta(days=1),
+        "anterior": (dia - timedelta(days=1)) if dia > date.min else None,
+        "siguiente": (dia + timedelta(days=1)) if dia < date.max else None,
         "es_hoy": dia == hoy_local,
         "fecha_futura": dia > hoy_local,
         "categoria": categoria, "q": q,

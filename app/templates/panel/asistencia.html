@@ -21,12 +21,12 @@
 <form method="get" action="/asistencia" class="card filtros-panel" aria-label="Filtrar fecha y turno de asistencia">
     <div class="card-body">
         <div class="asistencia-fecha-nav">
-            <a href="/asistencia?fecha={{ anterior }}{{ sufijo }}" class="btn btn-sm" aria-label="Día anterior">{{ icono('flecha-izq') }}</a>
+            {% if anterior %}<a href="/asistencia?fecha={{ anterior }}{{ sufijo }}" class="btn btn-sm" aria-label="Día anterior">{{ icono('flecha-izq') }}</a>{% endif %}
             <div class="campo asistencia-fecha-campo">
                 <label for="fecha-asistencia" class="sr-only">Fecha de la lista</label>
                 <input id="fecha-asistencia" type="date" name="fecha" value="{{ dia }}" data-autoenviar>
             </div>
-            <a href="/asistencia?fecha={{ siguiente }}{{ sufijo }}" class="btn btn-sm" aria-label="Día siguiente">{{ icono('flecha-der') }}</a>
+            {% if siguiente %}<a href="/asistencia?fecha={{ siguiente }}{{ sufijo }}" class="btn btn-sm" aria-label="Día siguiente">{{ icono('flecha-der') }}</a>{% endif %}
             {% if not es_hoy %}<a href="/asistencia{% if solo_filtros %}?{{ solo_filtros }}{% endif %}" class="btn btn-sm">Hoy</a>{% endif %}
         </div>
         <div class="filtros-grid">

@@ -19,7 +19,7 @@ from ..models.pago import Pago
 from ..models.asistencia import Asistencia
 from ..services import cobranza, grafico, pruebas, resumen_marcas, seguimiento_diario
 from ..services.fechas_registro import completar_rango, entero_consulta, estado_fecha, fecha_consulta
-from ..tiempo import hoy, fecha_razonable
+from ..tiempo import ANIO_MINIMO, hoy, fecha_razonable
 
 router = APIRouter(prefix="/atletas", tags=["atletas"])
 
@@ -306,7 +306,7 @@ async def crear(
 
     alta = hoy()
     try:
-        alta = fecha_consulta(fecha_alta, "alta") or alta
+        alta = fecha_consulta(fecha_alta, "alta", anio_minimo=ANIO_MINIMO) or alta
     except ValueError as exc:
         errores.append(str(exc))
     if errores:
@@ -489,7 +489,7 @@ async def guardar_edicion(
         errores.append("El correo es demasiado largo.")
     alta = atleta.fecha_alta
     try:
-        alta = fecha_consulta(fecha_alta, "alta") or alta
+        alta = fecha_consulta(fecha_alta, "alta", anio_minimo=ANIO_MINIMO) or alta
     except ValueError as exc:
         errores.append(str(exc))
     if errores:

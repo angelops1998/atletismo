@@ -1,9 +1,9 @@
 """Regresiones ATL-IMP-07: retirada operativa semanal, aislamiento histórico y correcciones."""
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 import importlib
 import pytest
-from sqlalchemy import text
+from sqlalchemy import event, text
 from sqlalchemy.orm import Session
 
 from app import tiempo
@@ -139,7 +139,10 @@ def test_formulario_historico_normaliza_zonas_multiples_y_mayusculas(client, db)
     assert parte.molestia_zona_otra == "trapecio"
 
 
-def test_aislamiento_e_integridad_del_historial_semanal(client, db):
+def test_aislamiento_e_integridad_del_historial_semanal(client, db, monkeypatch):
+    # Fecha fija (jueves) para que hoy-2..hoy pertenezcan siempre a la misma semana lunes-domingo
+    # y el test no dependa del día de la semana del calendario real.
+    monkeypatch.setattr(tiempo, "ahora", lambda: datetime(2026, 12, 10, 12, 0, tzinfo=tiempo.TZ))
     hoy = tiempo.hoy()
     lunes = tiempo.lunes_de(hoy)
     profe = crear_usuario(db, username="profe_iso7", role="profesor")
@@ -199,40 +202,60 @@ def test_aislamiento_e_integridad_del_historial_semanal(client, db):
     ))
     db.commit()
 
-    # Flujos de atleta
-    entrar(client, a1)
-    for ruta in ("/inicio", "/mis-datos?dias=7", "/cuenta", "/parte"):
-        r = client.get(ruta)
-        assert r.status_code == 200
-        assert "HISTORIAL_SEMANAL_INTOCAMOS" not in r.text
-        assert "magnesio_hist" not in r.text
+    sql_ejecutado = []
 
-    # Flujos de profesor
-    entrar(client, profe)
-    for ruta in ("/panel", "/estadisticas", "/atletas", f"/atletas/{a1.id}"):
-        r = client.get(ruta)
-        assert r.status_code == 200
-        assert "HISTORIAL_SEMANAL_INTOCAMOS" not in r.text
-        assert "magnesio_hist" not in r.text
+    def registrar_sql(_conn, _cursor, statement, _parameters, _context, _executemany):
+        sql_ejecutado.append(statement)
 
-    # Indicadores diarios y agregaciones semanales desde partes diarios intactos
-    desde = hoy - timedelta(days=6)
-    evo1 = evolucion_atleta.resumen(db, a1.id, hoy, dias=7)
-    assert evo1["mclean_promedio"] == 20.5
-    assert evo1["sueno_promedio"] == Decimal("7.5")
-    assert [f["carga"] for f in evo1["historial"]] == [300, 0, 200]
+    motor = db.get_bind().engine
+    event.listen(motor, "before_cursor_execute", registrar_sql)
+    try:
+        # Flujos de atleta (lectura y navegación retroactiva)
+        entrar(client, a1)
+        for ruta in ("/inicio", "/mis-datos?dias=7", "/cuenta", "/parte", f"/parte?fecha={hoy - timedelta(days=1)}"):
+            r = client.get(ruta)
+            assert r.status_code == 200
+            assert "HISTORIAL_SEMANAL_INTOCAMOS" not in r.text
+            assert "magnesio_hist" not in r.text
 
-    reps = seguimiento_diario.reportes_del_periodo(db, desde, hoy, [a1.id, a2.id])
-    est = seguimiento_diario.resumen_reportes(reps, [a1, a2], desde, hoy)
-    assert est["cobertura_pct"] == 28.6
-    assert est["total_reportes"] == 4
-    assert est["cargas"]["registrada"] == 920
-    assert est["rpe_diario_promedio"] == 6.0
+        # Flujos de profesor
+        entrar(client, profe)
+        for ruta in ("/panel", "/estadisticas", "/atletas", f"/atletas/{a1.id}", "/asistencia", "/marcas", "/pagos"):
+            r = client.get(ruta)
+            assert r.status_code == 200
+            assert "HISTORIAL_SEMANAL_INTOCAMOS" not in r.text
+            assert "magnesio_hist" not in r.text
 
-    agg = pd_svc.aggregate_week_reported(db, a1.id, lunes)
-    assert agg.dias_reportados == 3
-    assert agg.dias_con_entreno == 2
-    assert agg.carga_semanal is None
+        # Indicadores diarios y agregaciones semanales desde partes diarios intactos
+        desde = hoy - timedelta(days=6)
+        evo1 = evolucion_atleta.resumen(db, a1.id, hoy, dias=7)
+        assert evo1["mclean_promedio"] == 20.5
+        assert evo1["sueno_promedio"] == Decimal("7.5")
+        assert [f["carga"] for f in evo1["historial"]] == [300, 0, 200]
+
+        reps = seguimiento_diario.reportes_del_periodo(db, desde, hoy, [a1.id, a2.id])
+        est = seguimiento_diario.resumen_reportes(reps, [a1, a2], desde, hoy)
+        assert est["cobertura_pct"] == 28.6
+        assert est["total_reportes"] == 4
+        assert est["cargas"]["registrada"] == 920
+        assert est["rpe_diario_promedio"] == 6.0
+
+        agg = pd_svc.aggregate_week_reported(db, a1.id, lunes)
+        assert agg.dias_reportados == 3
+        assert agg.dias_con_entreno == 2
+        assert agg.carga_semanal is None
+    finally:
+        event.remove(motor, "before_cursor_execute", registrar_sql)
+
+    assert len(sql_ejecutado) > 0
+    consultas_semanales = [s for s in sql_ejecutado if "partes_semanales" in s.lower()]
+    assert consultas_semanales == []
+
+    # La semana previa (lunes 2026-11-30) queda vacía sin importar el día real del calendario
+    agg_previa = pd_svc.aggregate_week_reported(db, a1.id, date(2026, 11, 30))
+    assert agg_previa.dias_reportados == 0
+    assert agg_previa.dias_con_entreno == 0
+    assert agg_previa.carga_semanal is None
 
     # La tabla y fila histórica semanal permanecen idénticas en la base
     assert "partes_semanales" in Base.metadata.tables

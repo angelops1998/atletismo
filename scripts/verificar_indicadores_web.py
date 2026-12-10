@@ -436,9 +436,9 @@ def verificacion(capturas_dir: Path | None = None):
               await pParteNoJs.locator('label[for="sintomas_enfermedad_si"]').click();
               await pParteNoJs.locator("#detalle_sintomas").fill("Congestión leve");
               await pParteNoJs.locator("#comentarios").fill("Envío completo sin JS");
-              await pParteNoJs.locator('form[action="/parte"] button[type=submit]').click();
-              await pParteNoJs.waitForURL("**/parte?ok=1");
-              await pParteNoJs.getByText("Ya cargaste hoy. Si algo cambió, corregilo y volvé a guardar.").waitFor();
+              await pParteNoJs.locator('form[method="post"][action="/parte"] button[type=submit]').click();
+              await pParteNoJs.waitForURL("**/parte?fecha=" + d.hoy + "&ok=1");
+              await pParteNoJs.getByText("Ya cargaste el parte de este día. Si algo cambió, corregilo y volvé a guardar.").waitFor();
               if ((await pParteNoJs.locator("#horas_sueno").inputValue()) !== "7.3") throw Error("No persistió horas_sueno sin JS");
               if ((await pParteNoJs.locator("#duracion_total_min").inputValue()) !== "55") throw Error("No persistió duracion_total_min sin JS");
               if ((await pParteNoJs.locator("#molestia_zona_otra").inputValue()) !== "tendón aquiliano") throw Error("No persistió molestia_zona_otra sin JS");
@@ -473,7 +473,125 @@ def verificacion(capturas_dir: Path | None = None):
               await ctxPub.close();
             }"""
             _correr_playwright(playwright, tmp, url, js2)
-            print("Chrome: indicadores ATL-IMP-03, panel ATL-IMP-04, menú Más sin JS y vistas complementarias ATL-IMP-06 verificados.")
+
+            # Fase 3: ATL-IMP-08 (flujo retroactivo, edición desde evolución, histórico incompleto y enlaces no elegibles)
+            motor3 = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
+            Base.metadata.create_all(motor3)
+            ayer = fin - timedelta(days=1)
+            hist_dia = fin - timedelta(days=2)
+            pre_alta_dia = fin - timedelta(days=5)
+            alta_dia = fin - timedelta(days=4)
+            with Session(motor3) as db:
+                profe3 = User(username="profe_imp08", full_name="Docente Retroactivo", role="profesor", hashed_password=hash_sintetico)
+                atleta3 = User(username="atleta_imp08", full_name="Atleta Retroactivo", role="atleta",
+                               hashed_password=hash_sintetico, fecha_alta=alta_dia)
+                db.add_all([profe3, atleta3])
+                db.flush()
+                atl3_id = atleta3.id
+                db.add(ParteDiaria(
+                    atleta_id=atl3_id, fecha=pre_alta_dia, version_cuestionario="mclean_1_5",
+                    mclean_sueno=4, mclean_fatiga=4, mclean_dolor_muscular=4, mclean_estres=4, mclean_animo=4,
+                    horas_sueno=Decimal("7.5"), entreno_hoy=False,
+                ))
+                db.add(ParteDiaria(
+                    atleta_id=atl3_id, fecha=hist_dia, version_cuestionario="historico_1_10",
+                    sueno_calidad=7, fatiga=4, dolor_muscular=3, estres=4, animo=6,
+                    horas_sueno=Decimal("7.5"), entreno_hoy=True, comentarios="incompleto previo",
+                ))
+                db.commit()
+
+            motor_activo = motor3
+            datos3 = json.dumps({
+                "origen": url,
+                "clave": clave,
+                "hoy": fin.isoformat(),
+                "ayer": ayer.isoformat(),
+                "hist": hist_dia.isoformat(),
+                "preAlta": pre_alta_dia.isoformat(),
+                "atletaId": atl3_id,
+            })
+            js3 = "async page => { const d = " + datos3 + """;
+              const login = async (p, usuario) => {
+                await p.goto(d.origen + "/auth/login");
+                await p.locator("input[name=identificador]").fill(usuario);
+                await p.locator("input[name=password]").fill(d.clave);
+                await p.locator('form[action="/auth/login"] button[type=submit]').click();
+                await p.waitForURL(u => !u.pathname.startsWith("/auth/"));
+              };
+              const checkOverflow = async (p, nombre, w, h) => {
+                await p.setViewportSize({ width: w, height: h });
+                await p.waitForTimeout(40);
+                const ov = await p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+                if (ov) throw Error(`Desborde horizontal en ${nombre} a ${w}px`);
+              };
+
+              // Contexto móvil con JS: alta retroactiva en ayer + edición desde /mis-datos
+              await page.setViewportSize({ width: 390, height: 844 });
+              await login(page, "atleta_imp08");
+              await page.goto(d.origen + "/parte", { waitUntil: "networkidle" });
+              await page.getByText("Anterior al alta").first().waitFor();
+              await page.locator(`a.parte-dia[href="/parte?fecha=${d.ayer}"]`).click();
+              await page.waitForURL(`**/parte?fecha=${d.ayer}`);
+              await checkOverflow(page, "parte-retro-390", 390, 844);
+              await checkOverflow(page, "parte-retro-1440", 1440, 900);
+              await page.setViewportSize({ width: 390, height: 844 });
+              await page.locator('label[for="mclean_fatiga_4"]').click();
+              await page.locator('label[for="mclean_sueno_5"]').click();
+              await page.locator('label[for="mclean_dolor_muscular_4"]').click();
+              await page.locator('label[for="mclean_estres_4"]').click();
+              await page.locator('label[for="mclean_animo_5"]').click();
+              await page.locator("#horas_sueno").fill("8.0");
+              await page.locator('label[for="entreno_hoy_no"]').click();
+              await page.locator('label[for="hay_molestia_no"]').click();
+              await page.locator('label[for="sintomas_enfermedad_no"]').click();
+              await page.locator("#comentarios").fill("Carga retroactiva JS");
+              await page.locator('form[method="post"][action="/parte"] button[type=submit]').click();
+              await page.waitForURL(`**/parte?fecha=${d.ayer}&ok=1`);
+              await page.locator(`a.parte-dia[href="/parte?fecha=${d.ayer}"]`).getByText("Registrado").waitFor();
+
+              // Hoy sigue pendiente en /inicio
+              await page.goto(d.origen + "/inicio", { waitUntil: "networkidle" });
+              await page.getByText("Falta tu parte de hoy", { exact: true }).waitFor();
+
+              // /mis-datos muestra Editar para ayer y omite Editar para pre_alta
+              await page.goto(d.origen + "/mis-datos?dias=30", { waitUntil: "networkidle" });
+              if (await page.locator(`a[href="/parte?fecha=${d.preAlta}"]`).count() !== 0)
+                throw Error("Se mostró enlace de edición para registro pre_alta");
+              await page.locator(`a[href="/parte?fecha=${d.ayer}"]`).click();
+              await page.waitForURL(`**/parte?fecha=${d.ayer}`);
+              await page.locator("#comentarios").fill("Corregido desde evolucion");
+              await page.locator('form[method="post"][action="/parte"] button[type=submit]').click();
+              await page.waitForURL(`**/parte?fecha=${d.ayer}&ok=1`);
+              if ((await page.locator("#comentarios").inputValue()) !== "Corregido desde evolucion")
+                throw Error("No persistió edición desde /mis-datos");
+
+              // Contexto móvil sin JS: editar registro histórico incompleto sin inventar mediciones, sesiones ni planificación
+              const ctxNoJs = await page.context().browser().newContext({ javaScriptEnabled: false });
+              const pNoJs = await ctxNoJs.newPage();
+              await pNoJs.setViewportSize({ width: 390, height: 844 });
+              await login(pNoJs, "atleta_imp08");
+              await pNoJs.goto(d.origen + `/parte?fecha=${d.hist}`);
+              await pNoJs.getByText("Escala 1 a 10").waitFor();
+              await pNoJs.locator('textarea[name="comentarios"]').fill("Histórico editado sin JS");
+              await pNoJs.locator('form[method="post"][action="/parte"] button[type=submit]').click();
+              await pNoJs.waitForURL(`**/parte?fecha=${d.hist}&ok=1`);
+              if ((await pNoJs.locator('textarea[name="comentarios"]').inputValue()) !== "Histórico editado sin JS")
+                throw Error("No persistió edición histórica incompleta sin JS");
+              await ctxNoJs.close();
+
+              // Profesor verifica indicador retroactivo en ficha
+              const ctxProf = await page.context().browser().newContext();
+              const pProf = await ctxProf.newPage();
+              await login(pProf, "profe_imp08");
+              await pProf.goto(d.origen + `/atletas/${d.atletaId}?desde=${d.ayer}&hasta=${d.ayer}`, { waitUntil: "networkidle" });
+              await pProf.getByText("Registro retroactivo").first().waitFor();
+              await checkOverflow(pProf, "ficha-retro-390", 390, 844);
+              await checkOverflow(pProf, "ficha-retro-1440", 1440, 900);
+              await ctxProf.close();
+            }"""
+            _correr_playwright(playwright, tmp, url, js3)
+            motor3.dispose()
+            print("Chrome: indicadores ATL-IMP-03, panel ATL-IMP-04, menú Más sin JS, vistas ATL-IMP-06 y flujo retroactivo ATL-IMP-08 verificados.")
     finally:
         server.should_exit = True
         hilo.join(5)

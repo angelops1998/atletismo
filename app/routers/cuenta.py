@@ -17,7 +17,8 @@ MINIMO = 8
 
 def _parte_pendiente(db: Session, user, fecha) -> bool:
     """Indica si falta el parte de hoy en la navegación del atleta."""
-    return (user.role == "atleta" and estado_fecha(user, fecha, fecha) != "pre_alta"
+    return (user.role == "atleta"
+            and estado_fecha(user, fecha, fecha) in ("aplicable", "alta_desconocida")
             and parte_de_hoy(db, user.id, fecha=fecha) is None)
 
 

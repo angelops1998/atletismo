@@ -17,6 +17,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from app.config import get_settings                        # noqa: E402
 from app.database import SessionLocal                      # noqa: E402
 from app.models.user import User                           # noqa: E402
 from app.models.parte_diaria import ParteDiaria            # noqa: E402
@@ -26,6 +27,11 @@ from app.models.asistencia import Asistencia               # noqa: E402
 from app.auth import hash_password                         # noqa: E402
 from app.services import cobranza                          # noqa: E402
 from app.tiempo import hoy                                 # noqa: E402
+from scripts.demo_db_identity import (                     # noqa: E402
+    DatabaseIdentityError,
+    parse_and_validate_database_url,
+    validate_before_write,
+)
 
 DIAS = 30
 PASSWORD_DEMO = "atletismo123"
@@ -63,7 +69,23 @@ def nombre_prueba(clave: str) -> str:
     return pruebas.nombre(clave)
 
 
+def _es_entorno_demo(db=None) -> None:
+    """Valida que el destino sea exclusivamente la base descartable local."""
+    settings = get_settings()
+    try:
+        if db is None:
+            parse_and_validate_database_url(settings.database_url)
+        else:
+            validate_before_write(db, settings.database_url)
+    except DatabaseIdentityError as exc:
+        raise SystemExit(
+            "[ERROR] " + str(exc) + "\n"
+            "El seed solo escribe sobre la base descartable de demostración."
+        )
+
+
 def limpiar(db) -> None:
+    _es_entorno_demo(db)
     for modelo in (ParteDiaria, Marca, Pago, Asistencia):
         db.query(modelo).delete()
     db.query(User).delete()
@@ -271,9 +293,11 @@ def crear_pagos(db, creados: dict) -> None:
 
 
 def main() -> None:
+    _es_entorno_demo()
     random.seed(7)      # los mismos datos en cada corrida, para poder comparar
     db = SessionLocal()
     try:
+        _es_entorno_demo(db)
         if "--borrar" in sys.argv:
             limpiar(db)
         elif db.query(User).count():

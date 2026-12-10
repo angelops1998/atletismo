@@ -6,7 +6,7 @@ from ..tiempo import ANIO_MINIMO, ANIOS_ADELANTE, hoy
 MAX_DIAS_RANGO = 366
 
 
-def fecha_consulta(valor: str | None, nombre: str) -> date | None:
+def fecha_consulta(valor: str | None, nombre: str, *, anio_minimo: int = 1) -> date | None:
     if valor in (None, ""):
         return None
     if not isinstance(valor, str) or len(valor) != 10:
@@ -15,7 +15,7 @@ def fecha_consulta(valor: str | None, nombre: str) -> date | None:
         fecha = date.fromisoformat(valor)
     except ValueError as exc:
         raise ValueError(f"La fecha «{nombre}» no es válida.") from exc
-    if fecha.isoformat() != valor or not ANIO_MINIMO <= fecha.year <= hoy().year + ANIOS_ADELANTE:
+    if fecha.isoformat() != valor or not anio_minimo <= fecha.year <= hoy().year + ANIOS_ADELANTE:
         raise ValueError(f"La fecha «{nombre}» está fuera del rango permitido.")
     return fecha
 
@@ -29,9 +29,10 @@ def validar_rango(desde: date, hasta: date) -> None:
 
 def completar_rango(desde: date | None, hasta: date | None, hoy_local: date) -> tuple[date, date]:
     if desde is None:
-        desde = max(date(ANIO_MINIMO, 1, 1), (hasta or hoy_local) - timedelta(days=29))
+        fin = hasta or hoy_local
+        desde = date.fromordinal(max(date.min.toordinal(), fin.toordinal() - 29))
     if hasta is None:
-        hasta = min(hoy_local, desde + timedelta(days=MAX_DIAS_RANGO - 1))
+        hasta = min(hoy_local, date.fromordinal(min(date.max.toordinal(), desde.toordinal() + MAX_DIAS_RANGO - 1)))
     validar_rango(desde, hasta)
     return desde, hasta
 

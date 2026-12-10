@@ -54,7 +54,7 @@
 {% endcall %}
 {% else %}
 <div class="card">
-    {{ estado_vacio('No hay partes diarios en los últimos 7 días.', 'vacio', accion_texto='Cargar el parte de hoy' if not parte else '', accion_href='/parte' if not parte else '') }}
+    {{ estado_vacio('No hay partes diarios en los últimos 7 días.', 'vacio', accion_texto='Cargar el parte de hoy' if (parte_habilitado and not parte) else '', accion_href='/parte' if (parte_habilitado and not parte) else '') }}
 </div>
 {% endif %}
 

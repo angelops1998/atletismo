@@ -586,3 +586,40 @@ def test_dotdemo_excluded_from_gitignore():
     with open(gitignore_path, "r", encoding="utf-8") as f:
         content = f.read()
     assert ".demo/" in content, ".demo/ no está excluido en .gitignore"
+
+
+@pytest.mark.parametrize("url_no_descartable", [
+    "postgresql://postgres:secret@db.produccion.com:5432/atletismo",
+    "postgresql://postgres:secret@ref.supabase.co:5432/postgres",
+    "postgresql://postgres@localhost:5432/atletismo_prod",
+    "sqlite:///./club_real.db",
+    "sqlite://",
+])
+def test_seeds_rechazan_bases_no_descartables_sin_conectar(monkeypatch, url_no_descartable):
+    """seed.py y seed_5_atletas.py fallan cerrado antes de abrir sesión o borrar."""
+    import scripts.seed as seed_full
+    import scripts.seed_5_atletas as seed_five
+
+    class _Settings:
+        database_url = url_no_descartable
+
+    for mod in (seed_full, seed_five):
+        monkeypatch.setattr(mod, "get_settings", lambda: _Settings())
+        monkeypatch.setattr(mod, "SessionLocal", lambda: (_ for _ in ()).throw(AssertionError("No debe abrir sesión")))
+        with pytest.raises(SystemExit) as exc:
+            mod.main()
+        assert "ERROR" in str(exc.value)
+
+
+def test_seed_limpiar_valida_identidad_antes_de_borrar(monkeypatch):
+    import scripts.seed as seed_full
+
+    class _Settings:
+        database_url = "postgresql://postgres@localhost:5432/otra_base"
+
+    sesion = MagicMock()
+    monkeypatch.setattr(seed_full, "get_settings", lambda: _Settings())
+    with pytest.raises(SystemExit):
+        seed_full.limpiar(sesion)
+    sesion.query.assert_not_called()
+    sesion.commit.assert_not_called()

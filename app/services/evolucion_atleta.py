@@ -6,8 +6,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..models.parte_diaria import ParteDiaria
+from ..models.user import User
 from ..tiempo import hoy
 from . import grafico
+from .fechas_registro import estado_fecha
 from .parte_diaria import carga_diaria, resumen_mclean
 
 
@@ -17,13 +19,20 @@ def parte_de_hoy(db: Session, atleta_id: int, *, fecha: date | None = None) -> P
     ))
 
 
-def resumen(db: Session, atleta_id: int, hasta: date, *, dias: int) -> dict:
+def resumen(db: Session, atleta_id: int, hasta: date, *, dias: int, atleta: User | None = None) -> dict:
     desde = hasta - timedelta(days=dias - 1)
+    atleta = atleta or db.get(User, atleta_id)
+    hoy_local = hoy()
     partes = db.scalars(select(ParteDiaria).where(
         ParteDiaria.atleta_id == atleta_id, ParteDiaria.fecha.between(desde, hasta),
     ).order_by(ParteDiaria.fecha)).all()
     historial = [
-        {"parte": parte, "mclean": resumen_mclean(parte), "carga": carga_diaria(parte)}
+        {
+            "parte": parte,
+            "mclean": resumen_mclean(parte),
+            "carga": carga_diaria(parte),
+            "editable": bool(atleta is not None and estado_fecha(atleta, parte.fecha, hoy_local) in ("aplicable", "alta_desconocida")),
+        }
         for parte in partes
     ]
     por_fecha = {fila["parte"].fecha: fila for fila in historial}

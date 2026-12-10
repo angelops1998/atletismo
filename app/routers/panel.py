@@ -1,5 +1,5 @@
 """Las dos pantallas de inicio: la del profesor y la del atleta."""
-from datetime import timedelta
+from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, Request, HTTPException, Query
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -57,8 +57,8 @@ async def panel(request: Request, db: Session = Depends(get_db)):
         "fecha": fecha,
         "hoy_local": hoy_local,
         "es_fecha_futura": es_fecha_futura,
-        "anterior": fecha - timedelta(days=1),
-        "siguiente": fecha + timedelta(days=1),
+        "anterior": fecha - timedelta(days=1) if fecha > date.min else None,
+        "siguiente": fecha + timedelta(days=1) if fecha < date.max else None,
         "total_atletas": len(atletas),
         "sin_alta_conocida": sum(a.fecha_alta is None for a in atletas),
         "reportes": reportes,
@@ -85,8 +85,8 @@ async def inicio(request: Request, db: Session = Depends(get_db)):
 
     fecha = hoy()
     parte = evolucion_atleta.parte_de_hoy(db, user.id, fecha=fecha)
-    habilitado = estado_fecha(user, fecha, fecha) != "pre_alta"
-    reciente = evolucion_atleta.resumen(db, user.id, fecha, dias=7)
+    habilitado = estado_fecha(user, fecha, fecha) in ("aplicable", "alta_desconocida")
+    reciente = evolucion_atleta.resumen(db, user.id, fecha, dias=7, atleta=user)
     estado = cobranza.estado_cuenta(db, user)
 
     ultimas_marcas = (db.query(Marca)
@@ -118,7 +118,8 @@ async def mis_datos(request: Request, db: Session = Depends(get_db), dias: str =
     if dias not in ("7", "30", "90"):
         raise HTTPException(status_code=422, detail="Elegí un período de 7, 30 o 90 días.")
     fecha = hoy()
-    periodo = evolucion_atleta.resumen(db, user.id, fecha, dias=int(dias))
+    periodo = evolucion_atleta.resumen(db, user.id, fecha, dias=int(dias), atleta=user)
+    habilitado = estado_fecha(user, fecha, fecha) in ("aplicable", "alta_desconocida")
 
     marcas = (db.query(Marca).filter(Marca.atleta_id == user.id)
               .order_by(Marca.fecha, Marca.id).all())
@@ -129,7 +130,8 @@ async def mis_datos(request: Request, db: Session = Depends(get_db), dias: str =
     return templates.TemplateResponse(request, "atleta/mis_datos.html", {
         "user": user,
         "periodo": periodo,
-        "parte_pendiente": estado_fecha(user, fecha, fecha) != "pre_alta"
+        "parte_habilitado": habilitado,
+        "parte_pendiente": habilitado
         and evolucion_atleta.parte_de_hoy(db, user.id, fecha=fecha) is None,
         "presentes": sum(1 for a in asistencias if a.estado == "presente"),
         "tomadas": len(asistencias),

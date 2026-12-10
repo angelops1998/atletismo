@@ -224,3 +224,89 @@ def test_detalle_docente_usa_timestamps_de_la_paz(client, db, hora_utc, retroact
     assert ("Registro retroactivo" in respuesta.text) is retroactivo
     assert 'datetime="2026-10-10T23:05:00-04:00"' in respuesta.text
     assert "Última actualización" in respuesta.text
+
+
+def test_historico_incompleto_se_edita_sin_inventar_mediciones_sesiones_ni_plan(client, db):
+    atleta = crear_usuario(db)
+    dia = tiempo.hoy() - timedelta(days=5)
+    incompleto = ParteDiaria(
+        atleta_id=atleta.id, fecha=dia, version_cuestionario="historico_1_10",
+        sueno_calidad=7, fatiga=4, dolor_muscular=3, estres=4, animo=6,
+        horas_sueno=7.5, entreno_hoy=True, comentarios="original incompleto",
+    )
+    db.add(incompleto)
+    db.commit()
+    entrar(client, atleta)
+    url = f"/parte?fecha={dia}"
+    form = client.get(url)
+    assert form.status_code == 200 and "Escala 1 a 10" in form.text
+    datos = completo(client, fecha=dia, sessions="", animo="8", comentarios="corregido sin inventar",
+                     edit_state_token=_hidden(form, "edit_state_token"))
+    for campo in ("estructura_tipo", "series", "repeticiones_por_serie", "distancia_m",
+                  "descanso_micro_min", "descanso_micro_max", "descanso_macro_min", "descanso_macro_max",
+                  "tiempo_rep_min", "tiempo_rep_max"):
+        datos[campo] = ""
+    guardado = client.post("/parte", data=datos, follow_redirects=False)
+    assert guardado.status_code == 302
+    db.refresh(incompleto)
+    assert incompleto.animo == 8 and incompleto.comentarios == "corregido sin inventar"
+    assert incompleto.entreno_hoy is True
+    assert incompleto.rpe_diario is None and incompleto.duracion_total_min is None
+    assert incompleto.tipo_entrenamiento_diario is None
+    assert not incompleto.sesiones and incompleto.entrenamiento_principal is None
+
+
+def test_filtros_docentes_consistentes_con_fechas_retroactivas_sin_limite_movil(client, db):
+    atleta = crear_usuario(db, username="retro_antiguo", full_name="Atleta Antiguo")
+    profe = crear_usuario(db, username="profe_retro", role="profesor")
+    antigua = date(1899, 12, 31)
+    muy_antigua = date(1850, 5, 1)
+    entrar(client, atleta)
+    for dia in (antigua, muy_antigua):
+        resp = client.post("/parte", data=data(client, fecha=dia, comentarios=f"parte {dia.isoformat()}"),
+                           follow_redirects=False)
+        assert resp.status_code == 302
+    assert db.query(ParteDiaria).count() == 2
+
+    entrar(client, profe)
+    assert client.get(f"/panel?fecha={antigua.isoformat()}").status_code == 200
+    assert client.get(f"/atletas?fecha={antigua.isoformat()}").status_code == 200
+    assert client.get(f"/asistencia?fecha={antigua.isoformat()}").status_code == 200
+    assert client.get(f"/asistencia?fecha=0001-01-01").status_code == 200
+    assert client.get(f"/panel?fecha=0001-01-01").status_code == 200
+    ficha = client.get(f"/atletas/{atleta.id}?desde={antigua.isoformat()}&hasta={antigua.isoformat()}&fecha={antigua.isoformat()}")
+    assert ficha.status_code == 200 and "parte 1899-12-31" in ficha.text
+    ficha_hasta = client.get(f"/atletas/{atleta.id}?hasta={antigua.isoformat()}")
+    assert ficha_hasta.status_code == 200 and "parte 1899-12-31" in ficha_hasta.text
+    est = client.get(f"/estadisticas?desde={antigua.isoformat()}&hasta={antigua.isoformat()}")
+    assert est.status_code == 200 and "Atleta Antiguo" in est.text
+    # Límite superior y creación de alta siguen protegidos
+    assert client.get("/panel?fecha=9999-12-31").status_code == 422
+
+
+def test_no_muestra_enlaces_de_edicion_para_registros_o_dias_no_elegibles(client, db):
+    hoy = tiempo.hoy()
+    pre_alta = hoy - timedelta(days=3)
+    alta = hoy - timedelta(days=1)
+    atleta = crear_usuario(db, username="enlaces_alta", fecha_alta=alta)
+    db.add(ParteDiaria(
+        atleta_id=atleta.id, fecha=pre_alta, version_cuestionario="mclean_1_5",
+        mclean_sueno=4, mclean_fatiga=4, mclean_dolor_muscular=4, mclean_estres=4, mclean_animo=4,
+        horas_sueno=7.5, entreno_hoy=False,
+    ))
+    db.add(ParteDiaria(
+        atleta_id=atleta.id, fecha=alta, version_cuestionario="mclean_1_5",
+        mclean_sueno=5, mclean_fatiga=4, mclean_dolor_muscular=4, mclean_estres=4, mclean_animo=5,
+        horas_sueno=8.0, entreno_hoy=False,
+    ))
+    db.commit()
+    entrar(client, atleta)
+    evo = client.get("/mis-datos?dias=30")
+    assert evo.status_code == 200
+    assert f'/parte?fecha={pre_alta.isoformat()}' not in evo.text
+    assert f'/parte?fecha={alta.isoformat()}' in evo.text
+
+    futuro = crear_usuario(db, username="futuro_enlaces", fecha_alta=hoy + timedelta(days=2))
+    entrar(client, futuro)
+    assert "Cargar el parte de hoy" not in client.get("/inicio").text
+    assert "Cargar el parte de hoy" not in client.get("/mis-datos?dias=30").text

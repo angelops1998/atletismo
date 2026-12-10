@@ -55,8 +55,10 @@
                 <tr>
                     <th scope="row">
                         <time datetime="{{ parte.fecha.isoformat() }}">{{ parte.fecha|fecha_corta }}</time>
+                        {% if fila.editable %}
                         <a class="btn btn-sm parte-editar" href="/parte?fecha={{ parte.fecha.isoformat() }}"
                            aria-label="Editar parte del {{ parte.fecha|fecha }}">Editar</a>
+                        {% endif %}
                     </th>
                     <td>{{ bienestar_diario(fila) }}</td>
                     <td class="mono-num">{{ '%.1f h'|format(parte.horas_sueno) }}</td>
@@ -69,7 +71,7 @@
         </table>
     {% endcall %}
     {% else %}
-    {{ estado_vacio('No hay partes diarios en este período.', 'vacio', accion_texto='Cargar el parte de hoy', accion_href='/parte') }}
+    {{ estado_vacio('No hay partes diarios en este período.', 'vacio', accion_texto='Cargar el parte de hoy' if parte_habilitado else '', accion_href='/parte' if parte_habilitado else '') }}
     {% endif %}
 </div>
 

@@ -898,7 +898,9 @@ def save_daily_record(
             return ServiceResult(ok=True, status=STATUS_OK, message="Registro diario actualizado.",
                 parte=parte, edit_state_token=edit_tok2, discard_token=discard_tok2,
                 current_fingerprint=current_fingerprint(parte))
-        if wellness["entreno_hoy"] and not principal and not sessions and not parte.sesiones and not parte.entrenamiento_principal:
+        was_training = bool(parte.entreno_hoy)
+        had_training_details = bool(parte.sesiones or parte.entrenamiento_principal)
+        if wellness["entreno_hoy"] and not was_training and not principal and not sessions and not parte.sesiones and not parte.entrenamiento_principal:
             raise DomainValidationError(["Agregá una sesión o la estructura del entrenamiento principal."])
 
         has_existing_sessions = bool(parte.sesiones)
@@ -985,11 +987,12 @@ def save_daily_record(
                 contrato_sesiones=contrato_sesiones,
             )
             parte.entreno_hoy = True
-            remaining = db.query(SesionEntrenamiento.id).filter(
-                SesionEntrenamiento.parte_diaria_id == parte.id
-            ).first()
-            if not remaining and not parte.entrenamiento_principal:
-                raise DomainValidationError(["Agregá una sesión o conservá una planificación antes de guardar entrenamiento."])
+            if had_training_details or not was_training:
+                remaining = db.query(SesionEntrenamiento.id).filter(
+                    SesionEntrenamiento.parte_diaria_id == parte.id
+                ).first()
+                if not remaining and not parte.entrenamiento_principal:
+                    raise DomainValidationError(["Agregá una sesión o conservá una planificación antes de guardar entrenamiento."])
         else:
             # entreno_hoy false and no discard-needed case (no existing sessions)
             for s in list(parte.sesiones or []):

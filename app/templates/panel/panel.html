@@ -19,13 +19,13 @@
 
 {% block contenido %}
 <div class="filtros-barra filtros-fecha-nav">
-    <a href="/panel?fecha={{ anterior.isoformat() }}" class="btn btn-sm" aria-label="Día anterior">{{ icono('flecha-izq') }}</a>
+    {% if anterior %}<a href="/panel?fecha={{ anterior.isoformat() }}" class="btn btn-sm" aria-label="Día anterior">{{ icono('flecha-izq') }}</a>{% endif %}
     <form method="get" action="/panel" class="filtros-fecha-inline" aria-label="Filtrar fecha del panel">
         <label for="fecha-panel">Fecha del parte</label>
         <input id="fecha-panel" type="date" name="fecha" value="{{ fecha.isoformat() }}" required>
         <button type="submit" class="btn btn-sm btn-primario">Consultar día</button>
     </form>
-    <a href="/panel?fecha={{ siguiente.isoformat() }}" class="btn btn-sm" aria-label="Día siguiente">{{ icono('flecha-der') }}</a>
+    {% if siguiente %}<a href="/panel?fecha={{ siguiente.isoformat() }}" class="btn btn-sm" aria-label="Día siguiente">{{ icono('flecha-der') }}</a>{% endif %}
     {% if fecha != hoy_local %}<a class="btn btn-sm" href="/panel">Hoy</a>{% endif %}
 </div>
 
