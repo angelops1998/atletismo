@@ -1,6 +1,14 @@
 {% extends "base.html" %}
 {% block title %}Mi parte diario — {{ club.club_nombre }}{% endblock %}
 
+{% macro enlace_fecha(texto, dia) -%}
+    {% if dia %}
+    <a class="btn" href="/parte?fecha={{ dia.isoformat() }}">{{ texto }}</a>
+    {% else %}
+    <span class="btn" aria-disabled="true">{{ texto }}</span>
+    {% endif %}
+{%- endmacro %}
+
 {% block barra %}
 <header class="barra">
     <div class="barra-izq">
@@ -15,7 +23,7 @@
 <div class="aviso aviso-error aviso-separado" role="alert">{{ error_fecha }}</div>
 {% endif %}
 {% if guardado %}
-<div class="aviso aviso-info aviso-separado" role="status">Parte del {{ fecha|fecha }} guardado.</div>
+<div class="aviso aviso-info aviso-separado" role="status">Parte del {{ guardado|fecha }} guardado.</div>
 {% endif %}
 {% if errores %}
 <div class="aviso aviso-error aviso-separado" role="alert">
@@ -26,27 +34,36 @@
 <section class="card" aria-labelledby="titulo-fecha-parte">
     <div class="card-head"><h2 id="titulo-fecha-parte">Fecha del parte</h2></div>
     <div class="card-body">
-        <form method="get" action="/parte" class="filtros-fecha" aria-label="Consultar otra fecha">
+        <nav class="parte-atajos" aria-label="Navegar por fecha">
+            {{ enlace_fecha("Anterior", fecha_anterior) }}
+            {{ enlace_fecha("Siguiente", fecha_siguiente) }}
+            {{ enlace_fecha("Hoy", fecha_hoy if hoy_disponible else none) }}
+            {{ enlace_fecha("Último día pendiente", ultimo_pendiente) }}
+        </nav>
+        <form method="get" action="/parte" class="parte-calendario" aria-label="Consultar otra fecha">
             <label for="fecha-parte">Elegí una fecha</label>
             <input type="date" name="fecha" id="fecha-parte" value="{{ fecha.isoformat() }}"
                    max="{{ fecha_hoy.isoformat() }}"{% if fecha_alta %} min="{{ fecha_alta.isoformat() }}"{% endif %} required>
-            <button type="submit" class="btn">Consultar</button>
+            <button type="submit" class="btn">Ir a la fecha</button>
         </form>
-        <nav class="filtros-presets" aria-label="Navegar por fecha">
-            {% if fecha_anterior %}<a class="btn btn-sm" href="/parte?fecha={{ fecha_anterior.isoformat() }}">Anterior</a>{% endif %}
-            <a class="btn btn-sm" href="/parte"{% if fecha == fecha_hoy %} aria-current="date"{% endif %}>Hoy</a>
-            {% if fecha_siguiente %}<a class="btn btn-sm" href="/parte?fecha={{ fecha_siguiente.isoformat() }}">Siguiente</a>{% endif %}
-        </nav>
-        <nav aria-label="Últimos siete días">
+        <nav class="parte-periodo" aria-label="Período de siete días">
+            <div class="parte-periodo-cabecera">
+                {{ enlace_fecha("Semana anterior", periodo_anterior) }}
+                <span>{{ inicio_periodo|fecha_corta }} – {{ fin_periodo|fecha_corta }}</span>
+                {{ enlace_fecha("Semana siguiente", periodo_siguiente) }}
+            </div>
             <ul class="parte-dias">
                 {% for dia, estado in fechas_recientes %}
+                {% set seleccionada = dia == fecha %}
+                {% set detalle %}
+                    <time datetime="{{ dia.isoformat() }}">{{ dias_semana[dia.weekday()] }} {{ '%02d/%02d'|format(dia.day, dia.month) }}</time>
+                    <span>{{ estado }}</span>
+                {% endset %}
                 <li>
-                    {% if estado == 'Anterior al alta' %}
-                    <span class="parte-dia tenue"><time datetime="{{ dia.isoformat() }}">{{ dia|fecha_corta }}</time>{{ estado }}</span>
+                    {% if estado in ('Registrado', 'Pendiente') %}
+                    <a class="btn parte-dia{% if seleccionada %} btn-primario{% endif %}" href="/parte?fecha={{ dia.isoformat() }}"{% if seleccionada %} aria-current="date"{% endif %}>{{ detalle }}</a>
                     {% else %}
-                    <a class="btn parte-dia{% if dia == fecha %} btn-primario{% endif %}" href="/parte?fecha={{ dia.isoformat() }}"{% if dia == fecha %} aria-current="date"{% endif %}>
-                        <time datetime="{{ dia.isoformat() }}">{{ dia|fecha_corta }}</time>{{ estado }}
-                    </a>
+                    <span class="parte-dia tenue">{{ detalle }}</span>
                     {% endif %}
                 </li>
                 {% endfor %}
@@ -55,5 +72,8 @@
     </div>
 </section>
 
+{% if parte and not conflict %}
+{% include "atleta/_parte_resumen.html" %}
+{% endif %}
 {% block formulario %}{% endblock %}
 {% endblock %}

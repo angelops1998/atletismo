@@ -51,7 +51,9 @@
 </div>
 {% endif %}
 
-<form method="post" action="/parte">
+<form method="post" action="/parte" id="editar-parte" data-parte-edicion
+      {% if form is not none %}data-parte-borrador{% endif %}>
+    <noscript><p class="apunte">Guardá tus cambios antes de cambiar de fecha. El aviso de salida requiere JavaScript.</p></noscript>
     {{ csrf_input(request) }}
     <input type="hidden" name="fecha" value="{{ fecha.isoformat() }}">
     <input type="hidden" name="contexto_formulario" value="{{ contexto_formulario }}">
@@ -235,10 +237,6 @@
         </div>
     </div>
 
-    <div style="margin-top:16px">
-        <button type="submit" class="btn btn-primario btn-bloque btn-grande">
-            {{ icono('check') }} {{ 'Guardar cambios' if parte else 'Enviar parte' }} del {{ fecha|fecha }}
-        </button>
-    </div>
+    {% include "atleta/_parte_envio.html" %}
 </form>
 {% endblock %}

@@ -1,0 +1,21 @@
+<section class="card" aria-labelledby="titulo-parte-resumen">
+    <div class="card-head"><h2 id="titulo-parte-resumen">Resumen del parte registrado</h2></div>
+    <div class="card-body">
+        <dl class="parte-resumen">
+            <div><dt>Entrenamiento</dt><dd>
+                {% if parte.entreno_hoy %}
+                    {{ tipos_diarios.get(parte.tipo_entrenamiento_diario, 'Entrené') }}
+                {% else %}Descanso{% endif %}
+            </dd></div>
+            {% if parte.duracion_total_min is not none %}<div><dt>Duración</dt><dd>{{ parte.duracion_total_min }} min</dd></div>{% endif %}
+            {% if parte.rpe_diario is not none %}<div><dt>RPE</dt><dd>{{ parte.rpe_diario }}/10</dd></div>{% endif %}
+            {% if carga_registrada is not none %}<div><dt>Carga diaria</dt><dd>{{ carga_registrada }} UA</dd></div>{% endif %}
+            {% if parte.horas_sueno is not none %}<div><dt>Sueño</dt><dd>{{ parte.horas_sueno }} h</dd></div>{% endif %}
+            <div><dt>Molestias</dt><dd>{{ 'Sí' if parte.hay_molestia else 'No' }}</dd></div>
+            <div><dt>Síntomas</dt><dd>{{ 'Sí' if parte.sintomas_enfermedad else 'No' }}</dd></div>
+            {% if parte.sesiones %}<div><dt>Sesiones históricas</dt><dd>{{ parte.sesiones|length }}</dd></div>{% endif %}
+            {% if parte.comentarios %}<div class="parte-resumen-comentarios"><dt>Comentarios</dt><dd>{{ parte.comentarios }}</dd></div>{% endif %}
+        </dl>
+        <a class="btn" href="#editar-parte">Editar parte</a>
+    </div>
+</section>

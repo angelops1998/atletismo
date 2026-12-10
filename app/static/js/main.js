@@ -45,6 +45,34 @@
     sincronizar();
   });
 
+  // El calendario y los enlaces navegan por HTML. Protegé solo el borrador.
+  var parteEdicion = document.querySelector("[data-parte-edicion]");
+  if (parteEdicion) {
+    function estadoParte() {
+      return JSON.stringify(Array.from(new FormData(parteEdicion)));
+    }
+    function avisarSalida(evento) {
+      evento.preventDefault();
+      evento.returnValue = "";
+    }
+    var estadoInicial = estadoParte();
+    var esBorrador = parteEdicion.hasAttribute("data-parte-borrador");
+    function actualizarAvisoParte() {
+      if (esBorrador || estadoParte() !== estadoInicial) {
+        window.addEventListener("beforeunload", avisarSalida);
+      } else {
+        window.removeEventListener("beforeunload", avisarSalida);
+      }
+    }
+    parteEdicion.addEventListener("input", actualizarAvisoParte);
+    parteEdicion.addEventListener("change", actualizarAvisoParte);
+    parteEdicion.addEventListener("submit", function () {
+      window.removeEventListener("beforeunload", avisarSalida);
+    });
+    window.addEventListener("pageshow", actualizarAvisoParte);
+    actualizarAvisoParte();
+  }
+
   // 2) Confirmación antes de lo que no se puede deshacer (borrar un pago o una marca).
   document.querySelectorAll("[data-confirmar]").forEach(function (form) {
     form.addEventListener("submit", function (e) {

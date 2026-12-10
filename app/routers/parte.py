@@ -310,30 +310,68 @@ def _session_payload(form) -> tuple:
     return payload, delete_ids, allow_replace, errors
 
 
+def _ultimo_pendiente(db: Session, user, desde: date, minimo: date) -> date | None:
+    if not user.is_active or desde < minimo:
+        return None
+    fechas = db.scalars(select(ParteDiaria.fecha).where(
+        ParteDiaria.atleta_id == user.id, ParteDiaria.fecha.between(minimo, desde),
+    ).order_by(ParteDiaria.fecha.desc()).execution_options(yield_per=32))
+    try:
+        for registrada in fechas:
+            if registrada < desde:
+                break
+            if desde == minimo:
+                return None
+            desde -= timedelta(days=1)
+        return desde
+    finally:
+        fechas.close()
+
+
 def _calendario(db, user, fecha, fecha_hoy):
-    inicio = date.fromordinal(max(date.min.toordinal(), fecha_hoy.toordinal() - 6))
+    minimo = user.fecha_alta or date.min
+    disponible = user.is_active and minimo <= fecha_hoy
+    referencia = max(min(fecha, fecha_hoy), min(minimo, fecha_hoy))
+    semanas_atras = (fecha_hoy - referencia).days // 7
+    fin = fecha_hoy - timedelta(days=semanas_atras * 7)
+    inicio = date.fromordinal(max(date.min.toordinal(), fin.toordinal() - 6))
     registradas = set(db.scalars(select(ParteDiaria.fecha).where(
-        ParteDiaria.atleta_id == user.id, ParteDiaria.fecha.between(inicio, fecha_hoy),
+        ParteDiaria.atleta_id == user.id, ParteDiaria.fecha.between(inicio, fin),
     )))
     recientes = []
-    for dias in range((fecha_hoy - inicio).days + 1):
-        dia = fecha_hoy - timedelta(days=dias)
-        if estado_fecha(user, dia, fecha_hoy) == "pre_alta":
-            estado = "Anterior al alta"
-        else:
-            estado = "Registrado" if dia in registradas else "Pendiente"
-        recientes.append((dia, estado))
-    minimo = user.fecha_alta or date.min
-    navegable = minimo <= fecha <= fecha_hoy
+    for dias in range((fin - inicio).days + 1):
+        dia = fin - timedelta(days=dias)
+        estado = {
+            "pre_alta": "Anterior al alta",
+            "baja": "No disponible",
+        }.get(estado_fecha(user, dia, fecha_hoy))
+        recientes.append((dia, estado or ("Registrado" if dia in registradas else "Pendiente")))
+    navegable = disponible and minimo <= fecha <= fecha_hoy
     return {
         "user": user,
         "fecha": fecha,
         "fecha_hoy": fecha_hoy,
         "fecha_alta": user.fecha_alta,
+        "hoy_disponible": disponible,
         "fecha_anterior": fecha - timedelta(days=1) if navegable and fecha > minimo else None,
         "fecha_siguiente": fecha + timedelta(days=1) if navegable and fecha < fecha_hoy else None,
+        "ultimo_pendiente": _ultimo_pendiente(db, user, fecha_hoy, minimo),
+        "inicio_periodo": inicio,
+        "fin_periodo": fin,
+        "periodo_anterior": inicio - timedelta(days=1) if disponible and inicio > minimo else None,
+        "periodo_siguiente": fin + timedelta(days=7) if disponible and semanas_atras else None,
         "fechas_recientes": recientes,
+        "dias_semana": ("Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"),
     }
+
+
+def _destino_guardado(db, user, fecha, form):
+    minimo = user.fecha_alta or date.min
+    if form.get("accion") == "continuar" and fecha > minimo:
+        pendiente = _ultimo_pendiente(db, user, fecha - timedelta(days=1), minimo)
+        if pendiente is not None:
+            return f"/parte?fecha={pendiente.isoformat()}&guardado={fecha.isoformat()}"
+    return f"/parte?fecha={fecha.isoformat()}&ok=1"
 
 
 def _base_context(db, user, fecha, fecha_hoy, contexto_formulario, *,
@@ -343,6 +381,8 @@ def _base_context(db, user, fecha, fecha_hoy, contexto_formulario, *,
         **_calendario(db, user, fecha, fecha_hoy),
         "contexto_formulario": contexto_formulario,
         "parte": parte,
+        "carga_registrada": pd.carga_diaria(parte),
+        "tipos_diarios": dict(MCLEAN_TYPES),
         "form": form,
         "errores": errors or [],
         "message": message,
@@ -479,9 +519,14 @@ async def formulario(request: Request, db: Session = Depends(get_db)):
     contexto = issue_daily_form_token(atleta_id=user.id, fecha=target_date,
                                      registro_id=parte.id if parte else None)
     render = _render_form if _es_parte_historico(parte) else _render_mclean
+    fecha_guardada = _fecha_iso(request.query_params.get("guardado"))
+    if not (fecha_guardada and target_date < fecha_guardada <= fecha_hoy
+            and db.scalar(select(ParteDiaria.id).where(
+                ParteDiaria.atleta_id == user.id, ParteDiaria.fecha == fecha_guardada)) is not None):
+        fecha_guardada = None
     return render(request, user, db, fecha=target_date, fecha_hoy=fecha_hoy, contexto_formulario=contexto,
                   parte=parte, edit_state_token=edit_token, discard_token=discard_token,
-                  guardado=parte is not None and request.query_params.get("ok") == "1")
+                  guardado=fecha_guardada or (target_date if parte and request.query_params.get("ok") == "1" else None))
 
 
 @router.post("", response_class=HTMLResponse)
@@ -522,7 +567,6 @@ async def guardar(request: Request, db: Session = Depends(get_db)):
 
     render = partial(_render_form if _es_parte_historico(parte) else _render_mclean, request, user, db,
                      fecha=target_date, fecha_hoy=fecha_hoy, contexto_formulario=contexto)
-    destino = f"/parte?fecha={target_date.isoformat()}&ok=1"
     if not _es_parte_historico(parte):
         payload, delete_ids, parse_errors = _parse_mclean_form(form)
         original_token = form.get("edit_state_token") or ""
@@ -553,7 +597,7 @@ async def guardar(request: Request, db: Session = Depends(get_db)):
             explicit_delete_session_ids=delete_ids or None, contrato_sesiones="tipo_diario",
             solo_edicion=registro_id is not None or bool(review_token), fecha=target_date)
         if result.ok:
-            return RedirectResponse(url=destino, status_code=302)
+            return RedirectResponse(url=_destino_guardado(db, user, target_date, form), status_code=302)
         if result.status == pd.STATUS_CONFLICT and result.parte is None:
             return _error_fecha(request, user, db, target_date, fecha_hoy, result.message, 409)
         current = result.parte or parte
@@ -591,7 +635,7 @@ async def guardar(request: Request, db: Session = Depends(get_db)):
     )
 
     if result.ok:
-        return RedirectResponse(url=destino, status_code=302)
+        return RedirectResponse(url=_destino_guardado(db, user, target_date, form), status_code=302)
 
     if result.status == pd.STATUS_CONFLICT and result.parte is None:
         return _error_fecha(request, user, db, target_date, fecha_hoy, result.message, 409)

@@ -310,3 +310,47 @@ def test_no_muestra_enlaces_de_edicion_para_registros_o_dias_no_elegibles(client
     entrar(client, futuro)
     assert "Cargar el parte de hoy" not in client.get("/inicio").text
     assert "Cargar el parte de hoy" not in client.get("/mis-datos?dias=30").text
+
+
+def test_periodos_contienen_la_fecha_elegida_y_respetan_el_alta(client, db):
+    hoy = tiempo.hoy()
+    alta = hoy - timedelta(days=10)
+    entrar(client, crear_usuario(db, fecha_alta=alta))
+    reciente = client.get("/parte")
+    anterior = hoy - timedelta(days=7)
+    assert reciente.context["periodo_anterior"] == anterior
+    assert reciente.context["periodo_siguiente"] is None
+    assert reciente.context["ultimo_pendiente"] == hoy
+
+    pagina = client.get("/parte", params={"fecha": alta})
+    dias = dict(pagina.context["fechas_recientes"])
+    assert len(dias) == 7 and dias[alta] == "Pendiente"
+    assert dias[alta - timedelta(days=1)] == "Anterior al alta"
+    assert pagina.context["periodo_anterior"] is None
+    assert pagina.context["periodo_siguiente"] == hoy
+    assert f'href="/parte?fecha={alta}" aria-current="date"' in pagina.text
+
+
+def test_guardar_y_continuar_salta_registros_y_conserva_errores(client, db):
+    hoy = tiempo.hoy()
+    ayer = hoy - timedelta(days=1)
+    alta = hoy - timedelta(days=2)
+    entrar(client, crear_usuario(db, fecha_alta=alta))
+    assert client.post("/parte", data=data(client, fecha=ayer)).status_code == 200
+
+    body = {**data(client), "accion": "continuar"}
+    invalido = client.post("/parte", data={**body, "rpe_diario": "0"})
+    assert invalido.status_code == 422 and invalido.context["fecha"] == hoy
+
+    continuado = client.post("/parte", data=body)
+    assert continuado.context["fecha"] == alta and continuado.context["parte"] is None
+    assert continuado.context["ultimo_pendiente"] == alta
+    assert continuado.context["guardado"] == hoy
+    assert "guardado." in continuado.text
+
+    completado = client.post("/parte", data={**data(client, fecha=alta), "accion": "continuar"})
+    assert completado.context["fecha"] == alta
+    assert completado.context["ultimo_pendiente"] is None
+    assert "Resumen del parte registrado" in completado.text
+    assert "360 UA" in completado.text
+    assert db.scalars(select(ParteDiaria.fecha).order_by(ParteDiaria.fecha)).all() == [alta, ayer, hoy]

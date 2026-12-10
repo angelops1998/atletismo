@@ -1,0 +1,8 @@
+<div class="bloque-envio parte-envio">
+    <button type="submit" class="btn btn-primario btn-grande">
+        {{ icono('check') }} {{ 'Guardar cambios' if parte else 'Enviar parte' }} del {{ fecha|fecha }}
+    </button>
+    <button type="submit" name="accion" value="continuar" class="btn btn-grande"
+            aria-describedby="parte-continuar-ayuda">Guardar y continuar</button>
+    <p id="parte-continuar-ayuda" class="apunte">Abre el día pendiente anterior, si hay alguno.</p>
+</div>

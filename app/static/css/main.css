@@ -359,24 +359,84 @@ h3 { font-size: 16px; font-weight: 700; }
     margin: 0 0 14px;
 }
 .filtros-fecha-nav { align-items: center; }
+.parte-atajos,
+.parte-periodo-cabecera,
+.parte-calendario {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 14px;
+}
+.parte-atajos .btn,
+.parte-periodo .btn,
+.parte-calendario .btn {
+    min-height: 44px;
+    justify-content: center;
+    text-align: center;
+    white-space: normal;
+}
+.parte-atajos .btn[aria-disabled],
+.parte-periodo .btn[aria-disabled] {
+    color: var(--gris);
+    background: var(--superficie-2);
+    cursor: default;
+}
+.parte-calendario label { grid-column: 1 / -1; font-weight: 600; }
+.parte-calendario input { width: 100%; min-width: 0; min-height: 44px; }
+.parte-periodo-cabecera > span:not(.btn) {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    font-size: 13px;
+    font-weight: 600;
+    text-align: center;
+}
 .parte-dias {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
-    gap: 8px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
     list-style: none;
     padding: 0;
     margin: 0;
 }
-.parte-dia {
+.parte-dias .parte-dia {
     display: flex;
+    width: 100%;
+    height: 100%;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     gap: 2px;
-    padding: 6px;
-    min-height: 44px;
+    padding: 6px 2px;
+    min-height: 54px;
     text-align: center;
-    font-size: 12px;
+    font-size: 11px;
+    line-height: 1.25;
+}
+.parte-dia time { font-weight: 700; white-space: nowrap; }
+.parte-dia[aria-current="date"] { box-shadow: inset 0 0 0 2px currentColor; }
+.parte-resumen {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+    gap: 12px;
+    margin: 0 0 14px;
+}
+.parte-resumen dt { color: var(--gris); font-size: 12px; }
+.parte-resumen dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.parte-resumen-comentarios { grid-column: 1 / -1; }
+#editar-parte { scroll-margin-top: 80px; }
+.parte-envio { display: grid; gap: 8px; margin-top: 16px; }
+.parte-envio .btn { justify-content: center; }
+.parte-envio .apunte { margin: 0; }
+@media (min-width: 720px) {
+    .parte-atajos { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .parte-calendario { grid-template-columns: max-content minmax(0, 1fr) max-content; align-items: center; }
+    .parte-calendario label { grid-column: auto; }
+    .parte-periodo-cabecera { grid-template-columns: max-content 1fr max-content; align-items: center; }
+    .parte-periodo-cabecera > span:not(.btn) { grid-column: auto; grid-row: auto; }
+    .parte-dias { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+    .parte-dias .parte-dia { font-size: 12px; }
+    .parte-envio { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .parte-envio .apunte { grid-column: 2; }
 }
 .parte-editar { display: flex; width: fit-content; margin-top: 4px; }
 .filtros-fecha-inline {

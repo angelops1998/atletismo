@@ -84,6 +84,7 @@ DEMO_ATLETA_USERNAMES = {a["username"] for a in DEMO_ATLETAS}
 
 HOY = hoy()
 AYER = HOY - timedelta(days=1)
+ALTA_DEMO = HOY - timedelta(days=28)
 MES_ACTUAL = cobranza.primer_dia(HOY)
 
 
@@ -189,6 +190,7 @@ def _ensure_user(db, data: dict) -> User:
         usuario.fecha_alta = HOY
 
     if data["role"] == "atleta":
+        usuario.fecha_alta = min(usuario.fecha_alta or ALTA_DEMO, ALTA_DEMO)
         usuario.fecha_nacimiento = HOY - timedelta(days=365 * 17)
         usuario.documento = "12345678"
         usuario.telefono = "+591 70000000"
@@ -311,6 +313,18 @@ def _crear_partes_diarios(db, atletas: dict) -> None:
         comentarios="No entrené por malestar.",
         entreno_hoy=False,
     ))
+
+    # Fechas repartidas en períodos anteriores, con huecos consecutivos.
+    for atleta in atletas.values():
+        for dias_atras in (5, 8, 11, 15, 19, 23):
+            db.add(ParteDiaria(
+                atleta_id=atleta.id, fecha=HOY - timedelta(days=dias_atras),
+                version_cuestionario="mclean_1_5",
+                mclean_sueno=4, mclean_fatiga=4, mclean_dolor_muscular=4,
+                mclean_estres=4, mclean_animo=4,
+                horas_sueno=Decimal("8.0"), hay_molestia=False,
+                sintomas_enfermedad=False, entreno_hoy=False,
+            ))
 
 
 def _crear_marcas(db, atletas: dict) -> None:
