@@ -9,7 +9,7 @@ Si el club no está en Bolivia, esta constante es lo único que hay que tocar:
 la sesión de Postgres se abre con esta misma zona (ver database.py), así que las
 columnas timestamptz ya vuelven en hora local sin convertir nada en los templates.
 """
-from datetime import datetime, date, timedelta
+from datetime import datetime, date, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 NOMBRE_TZ = "America/La_Paz"
@@ -24,6 +24,13 @@ def ahora() -> datetime:
 def hoy() -> date:
     """El día de hoy en el club (no el del servidor)."""
     return ahora().date()
+
+
+def hora_local(valor: datetime) -> datetime:
+    """Convierte a La Paz un timestamp de PostgreSQL o de SQLite (UTC sin zona)."""
+    if valor.tzinfo is None:
+        valor = valor.replace(tzinfo=timezone.utc)
+    return valor.astimezone(TZ)
 
 
 def lunes_de(dia: date) -> date:

@@ -1,7 +1,6 @@
-{% extends "base.html" %}
+{% extends "atleta/_parte_fecha.html" %}
 {% from "_campos.html" import escala, escala_num, escala_rpe, binario %}
 {% from "_iconos.html" import icono %}
-{% block title %}Mi parte diario — {{ club.club_nombre }}{% endblock %}
 
 {% macro dato(campo) -%}
 {%- if form and form.get(campo) is not none -%}{{ form.get(campo) }}
@@ -9,35 +8,20 @@
 {%- endif -%}
 {%- endmacro %}
 
-{% block barra %}
-<header class="barra">
-    <div class="barra-izq">
-        <h1>Mi parte diario</h1>
-        <div class="sub">{{ fecha|fecha_corta }}</div>
-    </div>
-</header>
-{% endblock %}
-
-{% block contenido %}
+{% block formulario %}
 <noscript><style>#bloque-entrenamiento, #bloque-molestia, #bloque-molestia-otra, #bloque-sintomas { display: block; }</style><p class="apunte">Sin JavaScript, todos los apartados están visibles. Completá los detalles solo cuando respondas Sí o marques «Otro».</p></noscript>
-{% if errores %}
-<div class="aviso aviso-error aviso-separado">
-    <strong>Corregí los errores antes de guardar:</strong>
-    <ul>{% for e in errores %}<li>{{ e }}</li>{% endfor %}</ul>
-</div>
-{% endif %}
 
 {% if conflict %}
 <div class="aviso aviso-error aviso-separado">
     <strong>{{ message or "Tu información está desactualizada." }}</strong>
-    <p>Los datos que cargaste no se guardaron: el registro cambió mientras lo editabas. Los valores que enviaste se mantienen en el formulario; a continuación ves el registro actual del servidor. Los datos del servidor son los autoritativos y nunca se sobresalieron con tu envío.</p>
+    <p>El registro cambió mientras lo editabas. Más abajo podés comparar tu borrador con los datos guardados.</p>
 </div>
 
 {% if parte %}
 <div class="card">
-    <div class="card-head"><h3>Registro actual en el servidor (autoritativo)</h3></div>
+    <div class="card-head"><h3>Registro actual en el servidor</h3></div>
     <div class="card-body">
-        <p class="apunte">Este es el valor que prevalece hoy. Tu envío no se aplicó a este registro.</p>
+        <p class="apunte">Este es el parte guardado para el {{ fecha|fecha }}.</p>
         <div class="fila-3">
             <div class="campo"><div class="lbl">Fecha</div><div class="ayuda">{{ parte.fecha }}</div></div>
             <div class="campo"><div class="lbl">Ánimo</div><div class="ayuda">{{ parte.mclean_animo }}</div></div>
@@ -50,7 +34,7 @@
         </div>
         <div class="fila-3">
             <div class="campo"><div class="lbl">Estrés</div><div class="ayuda">{{ parte.mclean_estres }}</div></div>
-            <div class="campo"><div class="lbl">¿Entrenó hoy?</div><div class="ayuda">{{ 'Sí' if parte.entreno_hoy else 'No' }}</div></div>
+            <div class="campo"><div class="lbl">¿Entrenó ese día?</div><div class="ayuda">{{ 'Sí' if parte.entreno_hoy else 'No' }}</div></div>
             <div class="campo"><div class="lbl">¿Molestia?</div><div class="ayuda">{{ 'Sí' if parte.hay_molestia else 'No' }}</div></div>
         </div>
         <div class="campo"><div class="lbl">Molestias y enfermedad</div><div class="ayuda">
@@ -79,12 +63,14 @@
 
 {% if parte and not conflict %}
 <div class="aviso aviso-info aviso-separado">
-    Ya cargaste hoy. Si algo cambió, corregilo y volvé a guardar.
+    Ya cargaste el parte de este día. Si algo cambió, corregilo y volvé a guardar.
 </div>
 {% endif %}
 
 <form method="post" action="/parte">
     {{ csrf_input(request) }}
+    <input type="hidden" name="fecha" value="{{ fecha.isoformat() }}">
+    <input type="hidden" name="contexto_formulario" value="{{ contexto_formulario }}">
     <input type="hidden" name="edit_state_token" value="{{ edit_state_token or '' }}">
     {% if review_token %}
     <input type="hidden" name="review_token" value="{{ review_token }}">
@@ -104,7 +90,7 @@
             <span class="chip chip-info">Escala 1 a 5</span>
         </div>
         <div class="card-body mclean-bienestar">
-            <p class="apunte">Contestá pensando en cómo te sentís antes de entrenar. Revisá la guía de valores de cada indicador.</p>
+            <p class="apunte">Para el {{ fecha|fecha }}, indicá cómo te sentías antes de entrenar. Revisá la guía de valores de cada indicador.</p>
             {% for campo, etiqueta, descriptores in mclean_items %}
             <fieldset class="campo campo-grupo">
                 <legend class="lbl">{{ etiqueta }}</legend>
@@ -133,11 +119,11 @@
         <div class="card-head"><h3>C · Entrenamiento</h3></div>
         <div class="card-body">
             <fieldset class="campo campo-grupo">
-                <legend class="lbl">¿Entrenaste hoy?</legend>
-                {% if form is not none %}{% set entreno = 'si' if form.get('entreno_hoy') == 'si' else 'no' %}
+                <legend class="lbl">¿Entrenaste ese día?</legend>
+                {% if form is not none %}{% set entreno = form.get('entreno_hoy') %}
                 {% elif parte %}{% set entreno = 'si' if parte.entreno_hoy else 'no' %}
-                {% else %}{% set entreno = 'no' %}{% endif %}
-                {{ binario('entreno_hoy', entreno, abre='bloque-entrenamiento') }}
+                {% else %}{% set entreno = none %}{% endif %}
+                {{ binario('entreno_hoy', entreno, abre='bloque-entrenamiento', requerido=true) }}
             </fieldset>
             <div id="bloque-entrenamiento" class="condicional {{ 'abierto' if entreno == 'si' }}">
                 <div class="campo">
@@ -171,13 +157,13 @@
             <fieldset class="campo campo-grupo">
                 <legend class="lbl">¿Tenés alguna molestia o dolor?</legend>
                 {% if form is not none and 'hay_molestia' in form %}
-                    {% set molestia = 'si' if form.get('hay_molestia') == 'si' else 'no' %}
+                    {% set molestia = form.get('hay_molestia') %}
                 {% elif parte %}
                     {% set molestia = 'si' if parte.hay_molestia else 'no' %}
                 {% else %}
-                    {% set molestia = 'no' %}
+                    {% set molestia = none %}
                 {% endif %}
-                {{ binario('hay_molestia', molestia, abre='bloque-molestia') }}
+                {{ binario('hay_molestia', molestia, abre='bloque-molestia', requerido=true) }}
             </fieldset>
 
             <div id="bloque-molestia" class="condicional {{ 'abierto' if molestia == 'si' }}">
@@ -222,15 +208,15 @@
         <div class="card-head"><h3>E · Síntomas de enfermedad</h3></div>
         <div class="card-body">
             <fieldset class="campo campo-grupo">
-                <legend class="lbl">¿Te sentiste enfermo hoy?</legend>
+                <legend class="lbl">¿Te sentiste enfermo ese día?</legend>
                 {% if form is not none and 'sintomas_enfermedad' in form %}
-                    {% set sintomas = 'si' if form.get('sintomas_enfermedad') == 'si' else 'no' %}
+                    {% set sintomas = form.get('sintomas_enfermedad') %}
                 {% elif parte %}
                     {% set sintomas = 'si' if parte.sintomas_enfermedad else 'no' %}
                 {% else %}
-                    {% set sintomas = 'no' %}
+                    {% set sintomas = none %}
                 {% endif %}
-                {{ binario('sintomas_enfermedad', sintomas, abre='bloque-sintomas') }}
+                {{ binario('sintomas_enfermedad', sintomas, abre='bloque-sintomas', requerido=true) }}
             </fieldset>
             <div id="bloque-sintomas" class="condicional {{ 'abierto' if sintomas == 'si' }}">
                 <div class="campo">
@@ -256,7 +242,7 @@
 
     <div class="bloque-envio">
         <button type="submit" class="btn btn-primario btn-bloque btn-grande">
-            {{ icono('check') }} {{ 'Guardar los cambios' if parte else 'Enviar mi parte' }}
+            {{ icono('check') }} {{ 'Guardar cambios' if parte else 'Enviar parte' }} del {{ fecha|fecha }}
         </button>
     </div>
 </form>

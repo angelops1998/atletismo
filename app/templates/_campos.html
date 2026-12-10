@@ -59,9 +59,10 @@
 </ol>
 {% endmacro %}
 
-{% macro binario(nombre, valor, si='Sí', no='No', abre='') %}
+{% macro binario(nombre, valor, si='Sí', no='No', abre='', requerido=false) %}
 <div class="binario">
     <input type="radio" id="{{ nombre }}_si" name="{{ nombre }}" value="si"
+           {% if requerido %}required{% endif %}
            {% if valor == 'si' %}checked{% endif %}
            {% if abre %}data-abre="{{ abre }}"{% endif %}>
     <label for="{{ nombre }}_si">{{ si }}</label>

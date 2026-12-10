@@ -53,7 +53,11 @@
                 {% for fila in periodo.historial %}
                 {% set parte = fila.parte %}
                 <tr>
-                    <th scope="row"><time datetime="{{ parte.fecha.isoformat() }}">{{ parte.fecha|fecha_corta }}</time></th>
+                    <th scope="row">
+                        <time datetime="{{ parte.fecha.isoformat() }}">{{ parte.fecha|fecha_corta }}</time>
+                        <a class="btn btn-sm parte-editar" href="/parte?fecha={{ parte.fecha.isoformat() }}"
+                           aria-label="Editar parte del {{ parte.fecha|fecha }}">Editar</a>
+                    </th>
                     <td>{{ bienestar_diario(fila) }}</td>
                     <td class="mono-num">{{ '%.1f h'|format(parte.horas_sueno) }}</td>
                     <td>{{ entrenamiento(parte) }}</td>

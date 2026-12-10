@@ -6,7 +6,7 @@ from app.config import get_settings
 from app.models import ParteDiaria, SesionEntrenamiento
 from app.services import parte_diaria as svc
 from app.tiempo import hoy
-from conftest import con_csrf, crear_usuario, entrar
+from conftest import formulario_parte, crear_usuario, entrar
 
 
 def token(client):
@@ -15,8 +15,8 @@ def token(client):
     return match.group(1) if match else ""
 
 
-def data(client, **kwargs):
-    body = {"csrf_token": con_csrf(client, "/parte"), "mclean_fatiga": "5", "mclean_sueno": "4",
+def data(client, *, fecha=None, **kwargs):
+    body = {**formulario_parte(client, fecha), "mclean_fatiga": "5", "mclean_sueno": "4",
             "mclean_dolor_muscular": "3", "mclean_estres": "2", "mclean_animo": "1",
             "horas_sueno": "7.5", "hay_molestia": "si", "molestia_zona": "rodillas",
             "molestia_dolor": "4", "afecta_entrenamiento": "1", "sintomas_enfermedad": "si",

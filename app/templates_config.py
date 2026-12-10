@@ -4,7 +4,7 @@ from pathlib import Path
 import hmac
 import hashlib
 
-from .tiempo import ahora, hoy
+from .tiempo import ahora, hora_local, hoy
 from .config import get_settings
 from .services.parte_diaria import carga_diaria
 
@@ -108,6 +108,7 @@ templates.env.globals["carga_diaria"] = carga_diaria
 templates.env.filters["monto"] = monto_filter
 templates.env.filters["fecha"] = fecha_filter
 templates.env.filters["fecha_corta"] = fecha_corta_filter
+templates.env.filters["hora_local"] = hora_local
 templates.env.filters["mes"] = mes_filter
 templates.env.filters["duracion"] = duracion_filter
 templates.env.filters["mmss"] = mmss_filter

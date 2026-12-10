@@ -12,7 +12,7 @@ from app.models.parte import ParteSemanal
 from app.models.parte_diaria import ParteDiaria
 from app.services import carga_interna, evolucion_atleta, parte_diaria as pd_svc, pruebas, rpe, seguimiento_diario
 from app.templates_config import templates
-from conftest import con_csrf, crear_usuario, entrar
+from conftest import formulario_parte, crear_usuario, entrar
 from test_mclean_migracion_pg import isolated_connection  # noqa: F401
 
 
@@ -87,7 +87,7 @@ def test_formulario_historico_normaliza_zonas_multiples_y_mayusculas(client, db)
 
     # Coma con espacios y mayúsculas se normaliza al guardar
     post_csv = client.post("/parte", data={
-        "csrf_token": con_csrf(client, "/parte"),
+        **formulario_parte(client),
         "edit_state_token": tok,
         "sueno_calidad": "7", "fatiga": "4", "dolor_muscular": "3", "estres": "4", "animo": "8",
         "horas_sueno": "7.5", "entreno_hoy": "no",
@@ -105,7 +105,7 @@ def test_formulario_historico_normaliza_zonas_multiples_y_mayusculas(client, db)
     # Campos repetidos + error 422 preservan todas las zonas enviadas
     tok2 = client.get("/parte").text.split('name="edit_state_token" value="')[1].split('"')[0]
     bad = client.post("/parte", data={
-        "csrf_token": con_csrf(client, "/parte"),
+        **formulario_parte(client),
         "edit_state_token": tok2,
         "sueno_calidad": "7", "fatiga": "4", "dolor_muscular": "3", "estres": "4", "animo": "abc",
         "horas_sueno": "7.5", "entreno_hoy": "no",
@@ -121,7 +121,7 @@ def test_formulario_historico_normaliza_zonas_multiples_y_mayusculas(client, db)
 
     # Envío válido con campos repetidos en formulario histórico
     ok = client.post("/parte", data={
-        "csrf_token": con_csrf(client, "/parte"),
+        **formulario_parte(client),
         "edit_state_token": tok2,
         "sueno_calidad": "7", "fatiga": "4", "dolor_muscular": "3", "estres": "4", "animo": "8",
         "horas_sueno": "7.5", "entreno_hoy": "no",

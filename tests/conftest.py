@@ -11,6 +11,7 @@ Dos reglas que valen para todo el suite:
   el repo clonado; si hiciera falta levantar servicios, se dejaría de correr.
 """
 import os
+import re
 
 os.environ["DATABASE_URL"] = "sqlite://"
 os.environ["SECRET_KEY"] = "clave-solo-para-los-tests-0123456789abcdef"
@@ -149,6 +150,16 @@ def con_csrf(client, url: str = "/auth/login") -> str:
     cuerpo = respuesta.text
     i = cuerpo.index(marca) + len(marca)
     return cuerpo[i:cuerpo.index('"', i)]
+
+
+def formulario_parte(client, fecha=None):
+    url = f"/parte?fecha={fecha.isoformat()}" if fecha else "/parte"
+    pagina = client.get(url)
+    assert pagina.status_code == 200, pagina.text
+    return {
+        nombre: re.search(rf'type="hidden" name="{nombre}" value="([^"]*)"', pagina.text).group(1)
+        for nombre in ("csrf_token", "fecha", "contexto_formulario")
+    }
 
 
 __all__ = ["crear_usuario", "crear_parte", "semana", "entrar", "con_csrf",

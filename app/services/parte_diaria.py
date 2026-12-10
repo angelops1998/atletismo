@@ -17,7 +17,7 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 from typing import Any, Iterable, Optional
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from ..models.user import User
 from .fechas_registro import estado_fecha
@@ -752,9 +752,9 @@ def save_daily_record(
     _test_before_create_insert: Any = None,
     _test_on_create_integrity_error: Any = None,
 ) -> ServiceResult:
-    """Create/update today's daily record transactionally with Policy A.
+    """Create/update the selected daily record transactionally with Policy A.
 
-    - Server date authority: ``fecha`` defaults to ``hoy()`` (athlete today-only).
+    - Server date authority: ``fecha`` defaults to ``hoy()`` and must be eligible.
     - Existing record mutations require valid edit-state token verified AFTER
       ``FOR UPDATE`` lock + reload. Stale/tamper/wrong binding => 409, no write.
     - ``IntegrityError`` on create race => rollback+reload => 409, no blind reapply.
@@ -886,6 +886,8 @@ def save_daily_record(
 
         if wellness["version_cuestionario"] != parte.version_cuestionario:
             raise DomainValidationError(["No se puede cambiar la versión de un parte existente."])
+        # También registra ajustes que solo afectan sesiones o planificación.
+        parte.actualizado = func.now()
         if contrato_sesiones != "tipo_diario" and not wellness["entreno_hoy"]:
             wellness.update(rpe_diario=None, duracion_total_min=None, tipo_entrenamiento_diario=None)
         if contrato_sesiones == "tipo_diario":

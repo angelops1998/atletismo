@@ -117,4 +117,5 @@ def test_medianoche_local_y_aislamiento_entre_atletas(client, db, monkeypatch):
         assert client.get(path).context["parte_pendiente"]
     historial = client.get("/mis-datos?atleta_id=" + str(otro.id)).context["periodo"]["historial"]
     assert [fila["parte"].atleta_id for fila in historial] == [atleta.id]
-    assert client.get("/parte?fecha=2026-12-09").context["parte"] is None
+    assert client.get("/parte?fecha=2026-12-09").context["parte"].atleta_id == atleta.id
+    assert client.get("/parte").context["parte"] is None

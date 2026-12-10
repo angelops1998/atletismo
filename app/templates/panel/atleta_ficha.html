@@ -214,6 +214,11 @@
             {% if r.sintomas_enfermedad %}<span class="chip chip-mal">Síntomas declarados</span>{% endif %}
         </summary>
         <div class="card-body">
+            {% set enviado_local = r.enviado|hora_local %}
+            {% set actualizado_local = (r.actualizado or r.enviado)|hora_local %}
+            {% if enviado_local.date() > r.fecha %}<p><strong>Registro retroactivo</strong></p>{% endif %}
+            <p>Registrado el <time datetime="{{ enviado_local.isoformat() }}">{{ enviado_local|fecha }} · {{ enviado_local.strftime('%H:%M') }}</time></p>
+            <p>Última actualización <time datetime="{{ actualizado_local.isoformat() }}">{{ actualizado_local|fecha }} · {{ actualizado_local.strftime('%H:%M') }}</time> (hora de La Paz)</p>
             <div class="seccion-titulo"><h3>Bienestar diario · {{ 'McLean 1–5' if r.version_cuestionario == 'mclean_1_5' else 'histórico 1–10' }}</h3></div>
             <div class="item-chips">{{ bienestar_diario(r) }}
                 <span class="chip">Horas de sueño: {{ '%.1f'|format(r.horas_sueno) }}</span>

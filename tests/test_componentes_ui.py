@@ -138,4 +138,4 @@ def test_formularios_parte_sin_mojibake_y_con_labels(client, db):
     html_hist = client.get("/parte").text
     assert "Â¿" not in html_hist
     assert "Ã©" not in html_hist
-    assert "¿Entrenaste hoy?" in html_hist
+    assert "¿Entrenaste ese día?" in html_hist

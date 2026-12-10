@@ -32,19 +32,26 @@ import shutil
 import subprocess
 import sys
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, delete, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.database import Base
+from app.database import get_db
+from app.main import app
 from app.models import EntrenamientoPrincipal, ParteDiaria, SesionEntrenamiento, User
 from app.services import parte_diaria as svc
+from app.tiempo import hoy
+from conftest import entrar
+from test_formulario_mclean import _hidden, data
 
 
 BLOCKED = "BLOCKED — PostgreSQL target not independently verified as disposable and isolated."
@@ -865,6 +872,58 @@ def test_pg_service_level_create_race_integrity_error_conflict_no_dup(pg_session
         assert rows[0].sesiones[0].carga_sesion == rows[0].sesiones[0].duracion_min * rows[0].sesiones[0].rpe
     finally:
         check.close()
+
+
+@pytest.mark.pg
+def test_pg_http_creaciones_retroactivas_concurrentes_y_edicion_obsoleta(pg_session_factory, tracked, monkeypatch):
+    atleta_id = _create_user(pg_session_factory, "retroactivo_http", tracked)
+    dia = hoy() - timedelta(days=4)
+    url = f"/parte?fecha={dia}"
+    with pg_session_factory() as db:
+        atleta = db.get(User, atleta_id)
+
+    def sesiones_http():
+        with pg_session_factory() as db:
+            yield db
+
+    monkeypatch.setitem(app.dependency_overrides, get_db, sesiones_http)
+    guardar = svc.save_daily_record
+    barrera = threading.Barrier(2)
+
+    def guardar_con_barrera(*args, **kwargs):
+        return guardar(*args, **kwargs, _test_before_create_insert=barrera)
+
+    with TestClient(app) as primero, TestClient(app) as segundo:
+        entrar(primero, atleta)
+        entrar(segundo, atleta)
+        payload_1 = data(primero, fecha=dia, comentarios="primero")
+        payload_2 = data(segundo, fecha=dia, comentarios="segundo")
+        with monkeypatch.context() as carrera, ThreadPoolExecutor(max_workers=2) as pool:
+            carrera.setattr(svc, "save_daily_record", guardar_con_barrera)
+            uno = pool.submit(primero.post, "/parte", data=payload_1, follow_redirects=False)
+            dos = pool.submit(segundo.post, "/parte", data=payload_2, follow_redirects=False)
+            respuestas = [uno.result(timeout=25), dos.result(timeout=25)]
+
+        with pg_session_factory() as db:
+            registros = db.scalars(select(ParteDiaria).where(ParteDiaria.atleta_id == atleta_id)).all()
+            for registro in registros:
+                tracked.track_parte(registro)
+            assert len(registros) == 1 and registros[0].fecha == dia
+            assert registros[0].version_cuestionario == "mclean_1_5"
+        assert sorted(r.status_code for r in respuestas) == [302, 409]
+        assert next(r for r in respuestas if r.status_code == 409).context["fecha"] == dia
+
+        token_1 = _hidden(primero.get(url), "edit_state_token")
+        token_2 = _hidden(segundo.get(url), "edit_state_token")
+        edicion = data(primero, fecha=dia, edit_state_token=token_1, comentarios="edición ganadora")
+        assert primero.post("/parte", data=edicion, follow_redirects=False).status_code == 302
+        obsoleto = data(segundo, fecha=dia, edit_state_token=token_2, comentarios="edición obsoleta")
+        conflicto = segundo.post("/parte", data=obsoleto)
+        assert conflicto.status_code == 409 and conflicto.context["fecha"] == dia
+        assert "edición ganadora" in conflicto.text and "edición obsoleta" in conflicto.text
+        with pg_session_factory() as db:
+            registro = db.scalars(select(ParteDiaria).where(ParteDiaria.atleta_id == atleta_id)).one()
+            assert registro.comentarios == "edición ganadora" and registro.actualizado is not None
 
 
 @pytest.mark.pg

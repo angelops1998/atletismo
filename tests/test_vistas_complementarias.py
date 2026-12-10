@@ -5,7 +5,7 @@ from decimal import Decimal
 from app import tiempo
 from app.models import Asistencia, Marca, Pago, ParteDiaria
 from app.services import pruebas
-from conftest import con_csrf, crear_usuario, entrar
+from conftest import formulario_parte, con_csrf, crear_usuario, entrar
 from test_evolucion_atleta import db, diario  # noqa: F401
 from test_formulario_mclean import data, token
 from test_mclean_migracion_pg import isolated_connection  # noqa: F401
@@ -26,7 +26,7 @@ def test_parte_diario_escala_rpe_zonas_multiples_y_condicionales(client, db):
 
     # Envío múltiple por checkboxes (incluyendo "otro") y decimales de sueño 7.3
     payload = {
-        "csrf_token": con_csrf(client, "/parte"),
+        **formulario_parte(client),
         "edit_state_token": token(client),
         "mclean_fatiga": "4",
         "mclean_sueno": "4",

@@ -1,23 +1,20 @@
-﻿"""Phase 3 router integration for daily tracking (Phase 3 only).
-
-Replaces the weekly /parte workflow with the approved daily, today-only
-workflow over the existing Phase 2 domain services. Policy A and the signed
-discard-confirmation protocol are preserved exactly; the router is a thin
-HTTP/controller layer and does not duplicate domain validation, locking or
-concurrency handling.
-"""
+"""Formulario diario del atleta para una fecha local seleccionada."""
 from datetime import date, timedelta
+from functools import partial
 import re
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..auth import get_current_user
 from ..database import get_db
+from ..models.parte_diaria import ParteDiaria
 from ..services import parte_diaria as pd, rpe
 from ..services.parte_diaria_tokens import (
-    issue_conflict_review_token, verify_conflict_review_token, issue_edit_state_token,
+    issue_conflict_review_token, issue_daily_form_token, issue_edit_state_token,
+    verify_conflict_review_token, verify_daily_form_token,
 )
 from ..templates_config import templates
 from ..tiempo import hoy
@@ -29,11 +26,11 @@ router = APIRouter(prefix="/parte", tags=["parte"])
 # Ítems de bienestar diario histórico (escala 1-10), conservados únicamente
 # para editar partes diarios previos con esa versión de cuestionario.
 DAILY_ITEMS = [
-    ("sueno_calidad",  "Calidad del sueño",  "¿Cómo dormiste la noche pasada?"),
-    ("fatiga",         "Fatiga",             "¿Qué tan cansado/a te sentís hoy?"),
-    ("dolor_muscular", "Dolor muscular",     "¿Cómo están tus músculos?"),
-    ("estres",         "Estrés",             "¿Qué tan estresado/a te sentís?"),
-    ("animo",          "Ánimo",              "¿Cómo estuvo tu ánimo hoy?"),
+    ("sueno_calidad", "¿Cómo dormiste la noche anterior a ese día?"),
+    ("fatiga", "¿Qué tan cansado/a te sentiste ese día?"),
+    ("dolor_muscular", "¿Cómo estaban tus músculos ese día?"),
+    ("estres", "¿Qué tan estresado/a te sentiste ese día?"),
+    ("animo", "¿Cómo estuvo tu ánimo ese día?"),
 ]
 
 # Descriptores por número (1-10) para cada escala de bienestar diario. Sirven de
@@ -279,15 +276,19 @@ def _session_payload(form) -> tuple:
         "entreno_hoy": form.get("entreno_hoy"),
         "sessions": raw,
     }
-    if _parse_bool(payload["entreno_hoy"]):
+    campos_enteros = ("series", "repeticiones_por_serie", "distancia_m")
+    campos_tiempo = ("descanso_micro_min", "descanso_micro_max", "descanso_macro_min",
+                     "descanso_macro_max", "tiempo_rep_min", "tiempo_rep_max")
+    # Un parte histórico puede tener sesiones realizadas sin una planificación.
+    hay_plan = any(form.get(campo, "").strip() for campo in ("estructura_tipo", *campos_enteros, *campos_tiempo))
+    if _parse_bool(payload["entreno_hoy"]) and hay_plan:
         principal = {"estructura_tipo": form.get("estructura_tipo", "")}
-        for field in ("series", "repeticiones_por_serie", "distancia_m"):
+        for field in campos_enteros:
             try:
                 principal[field] = _parse_positive_int(form.get(field, ""), name=field)
             except FormParseError as exc:
                 errors.append(exc.message)
-        for field in ("descanso_micro_min", "descanso_micro_max", "descanso_macro_min",
-                      "descanso_macro_max", "tiempo_rep_min", "tiempo_rep_max"):
+        for field in campos_tiempo:
             try:
                 principal[field] = _mmss_seconds(form.get(field, ""), name=field)
             except FormParseError as exc:
@@ -309,20 +310,43 @@ def _session_payload(form) -> tuple:
     return payload, delete_ids, allow_replace, errors
 
 
-def _base_context(user, *, parte=None, form=None, errors=None, message=None,
-                  conflict=False, stale=False, created=False,
-                  edit_state_token=None, discard_token=None):
-    """Stable template context for Phase 3/4 transition."""
+def _calendario(db, user, fecha, fecha_hoy):
+    inicio = date.fromordinal(max(date.min.toordinal(), fecha_hoy.toordinal() - 6))
+    registradas = set(db.scalars(select(ParteDiaria.fecha).where(
+        ParteDiaria.atleta_id == user.id, ParteDiaria.fecha.between(inicio, fecha_hoy),
+    )))
+    recientes = []
+    for dias in range((fecha_hoy - inicio).days + 1):
+        dia = fecha_hoy - timedelta(days=dias)
+        if estado_fecha(user, dia, fecha_hoy) == "pre_alta":
+            estado = "Anterior al alta"
+        else:
+            estado = "Registrado" if dia in registradas else "Pendiente"
+        recientes.append((dia, estado))
+    minimo = user.fecha_alta or date.min
+    navegable = minimo <= fecha <= fecha_hoy
     return {
         "user": user,
-        "fecha": hoy(),
+        "fecha": fecha,
+        "fecha_hoy": fecha_hoy,
+        "fecha_alta": user.fecha_alta,
+        "fecha_anterior": fecha - timedelta(days=1) if navegable and fecha > minimo else None,
+        "fecha_siguiente": fecha + timedelta(days=1) if navegable and fecha < fecha_hoy else None,
+        "fechas_recientes": recientes,
+    }
+
+
+def _base_context(db, user, fecha, fecha_hoy, contexto_formulario, *,
+                  parte=None, form=None, errors=None, message=None, conflict=False,
+                  edit_state_token=None, discard_token=None):
+    return {
+        **_calendario(db, user, fecha, fecha_hoy),
+        "contexto_formulario": contexto_formulario,
         "parte": parte,
         "form": form,
         "errores": errors or [],
         "message": message,
         "conflict": conflict,
-        "stale": stale,
-        "created": created,
         "edit_state_token": edit_state_token,
         "discard_token": discard_token,
         "molestia_zonas": pd.MOLESTIA_ZONAS,
@@ -332,9 +356,9 @@ def _base_context(user, *, parte=None, form=None, errors=None, message=None,
     }
 
 
-def _render_form(request, user, db, *, parte=None, form=None, errors=None,
-                 message=None, conflict=False, stale=False, created=False,
-                 edit_state_token=None, discard_token=None, status_code=200):
+def _render_form(request, user, db, *, fecha, fecha_hoy, contexto_formulario,
+                 parte=None, form=None, errors=None, message=None, conflict=False,
+                 edit_state_token=None, discard_token=None, status_code=200, guardado=False):
     # Use submitted form data for sessions/delete_ids on validation/conflict errors
     # to preserve user input; fall back to persisted parte data otherwise.
     # Multi-value retrieval preserves repeated form fields without discarding
@@ -356,31 +380,35 @@ def _render_form(request, user, db, *, parte=None, form=None, errors=None,
             delete_form = _serialize_delete_ids(parte.sesiones)
     return templates.TemplateResponse(request, "atleta/parte.html", {
         **_base_context(
-            user, parte=parte, form=form, errors=errors, message=message,
-            conflict=conflict, stale=stale, created=created,
+            db, user, fecha, fecha_hoy, contexto_formulario,
+            parte=parte, form=form, errors=errors, message=message, conflict=conflict,
             edit_state_token=edit_state_token, discard_token=discard_token,
         ),
         "rpe_escala": rpe.RPE_ESCALA,
         "rpe_franjas": rpe.RPE_FRANJAS,
         "sessions_form": sessions_form,
         "delete_form": delete_form,
+        "guardado": guardado,
     }, status_code=status_code)
 
 
-def _render_mclean(request, user, parte, *, form=None, errors=None, message=None,
-                   conflict=False, edit_state_token=None, discard_token=None, review_token=None, status_code=200):
+def _render_mclean(request, user, db, *, fecha, fecha_hoy, contexto_formulario, parte=None,
+                   form=None, errors=None, message=None, conflict=False, edit_state_token=None,
+                   discard_token=None, review_token=None, status_code=200, guardado=False):
     zonas_seleccionadas = (
         _parse_zonas_form(form) if form is not None
         else (list(parte.molestia_zona) if parte and parte.molestia_zona else [])
     )
     return templates.TemplateResponse(request, "atleta/parte_mclean.html", {
-        **_base_context(user, parte=parte, form=form, errors=errors, message=message,
+        **_base_context(db, user, fecha, fecha_hoy, contexto_formulario,
+                        parte=parte, form=form, errors=errors, message=message,
                         conflict=conflict, edit_state_token=edit_state_token, discard_token=discard_token),
         "mclean_items": MCLEAN_ITEMS, "session_types": MCLEAN_TYPES,
         "rpe_escala": rpe.RPE_ESCALA, "rpe_franjas": rpe.RPE_FRANJAS,
         "molestia_etiquetas": MOLESTIA_ETIQUETAS,
         "zonas_seleccionadas": zonas_seleccionadas,
         "review_token": review_token,
+        "guardado": guardado,
     }, status_code=status_code)
 
 
@@ -390,8 +418,11 @@ def _parse_mclean_form(form):
     payload.update({name: form.get(name, "") for name in (
         "horas_sueno", "molestia_zona_otra", "molestia_dolor", "afecta_entrenamiento", "detalle_sintomas", "comentarios")})
     payload.update(version_cuestionario="mclean_1_5", molestia_zona=_parse_zonas_form(form))
-    for name in ("hay_molestia", "sintomas_enfermedad", "entreno_hoy"):
+    for name, label in (("hay_molestia", "molestias"), ("sintomas_enfermedad", "síntomas"),
+                        ("entreno_hoy", "entrenamiento")):
         payload[name] = form.get(name)
+        if payload[name] not in ("si", "no"):
+            errors.append(f"Elegí Sí o No en la pregunta sobre {label}.")
     payload["duracion_total_min"] = form.get("duracion_total_min", "")
     payload["rpe_diario"] = form.get("rpe_diario", "")
     payload["tipo_entrenamiento_diario"] = form.get("tipo_entrenamiento_diario", "")
@@ -402,46 +433,102 @@ def _es_parte_historico(parte) -> bool:
     return parte is not None and parte.version_cuestionario == "historico_1_10"
 
 
+def _fecha_iso(valor):
+    if not isinstance(valor, str) or len(valor) != 10:
+        return None
+    try:
+        fecha = date.fromisoformat(valor)
+    except ValueError:
+        return None
+    return fecha if fecha.isoformat() == valor else None
+
+
+def _error_fecha(request, user, db, fecha, fecha_hoy, mensaje, status_code):
+    return templates.TemplateResponse(request, "atleta/_parte_fecha.html", {
+        **_calendario(db, user, fecha, fecha_hoy), "error_fecha": mensaje,
+    }, status_code=status_code)
+
+
+def _validar_fecha(request, user, db, fecha, fecha_hoy):
+    estado = estado_fecha(user, fecha, fecha_hoy)
+    if estado == "futura":
+        return _error_fecha(request, user, db, fecha, fecha_hoy, "Elegí hoy o una fecha anterior.", 422)
+    if estado == "pre_alta":
+        return _error_fecha(request, user, db, fecha, fecha_hoy,
+                            "El parte se habilita a partir de tu fecha de alta.", 403)
+    if estado == "baja":
+        return _error_fecha(request, user, db, fecha, fecha_hoy, "Tu cuenta no puede registrar partes.", 403)
+    return None
+
+
 @router.get("", response_class=HTMLResponse)
 async def formulario(request: Request, db: Session = Depends(get_db)):
     user = get_current_user(request, db)
     _athlete_required(user)
 
-    target_date = hoy()
-    if estado_fecha(user, target_date, target_date) == "pre_alta":
-        raise HTTPException(status_code=403, detail="El parte se habilita a partir de tu fecha de alta.")
-    parte, edit_token, discard_token = pd.get_today_state(db, user.id, target_date)
+    fecha_hoy = hoy()
+    fechas = request.query_params.getlist("fecha")
+    target_date = fecha_hoy if not fechas else (_fecha_iso(fechas[0]) if len(fechas) == 1 else None)
+    if target_date is None:
+        return _error_fecha(request, user, db, fecha_hoy, fecha_hoy, "Ingresá una fecha válida.", 422)
+    error = _validar_fecha(request, user, db, target_date, fecha_hoy)
+    if error is not None:
+        return error
 
-    if not _es_parte_historico(parte):
-        return _render_mclean(request, user, parte, edit_state_token=edit_token, discard_token=discard_token)
-    return _render_form(request, user, db, parte=parte,
-                       edit_state_token=edit_token, discard_token=discard_token)
+    parte, edit_token, discard_token = pd.get_today_state(db, user.id, target_date)
+    contexto = issue_daily_form_token(atleta_id=user.id, fecha=target_date,
+                                     registro_id=parte.id if parte else None)
+    render = _render_form if _es_parte_historico(parte) else _render_mclean
+    return render(request, user, db, fecha=target_date, fecha_hoy=fecha_hoy, contexto_formulario=contexto,
+                  parte=parte, edit_state_token=edit_token, discard_token=discard_token,
+                  guardado=parte is not None and request.query_params.get("ok") == "1")
 
 
 @router.post("", response_class=HTMLResponse)
-async def guardar(
-    request: Request,
-    db: Session = Depends(get_db),
-):
+async def guardar(request: Request, db: Session = Depends(get_db)):
     user = get_current_user(request, db)
     _athlete_required(user)
 
-    target_date = hoy()
-    if estado_fecha(user, target_date, target_date) == "pre_alta":
-        raise HTTPException(status_code=403, detail="El parte se habilita a partir de tu fecha de alta.")
+    fecha_hoy = hoy()
     form = await request.form()
-    parte, edit_token, discard_token = pd.get_today_state(db, user.id, target_date)
+    target_date = _fecha_iso(form.get("fecha"))
+    contexto = form.get("contexto_formulario")
+    firmado = verify_daily_form_token(contexto, atleta_id=user.id) if isinstance(contexto, str) else None
+    fecha_firmada = _fecha_iso(firmado.payload["fecha"]) if firmado and firmado.payload else None
+    fecha_visible = fecha_firmada or target_date or fecha_hoy
     campos_repetibles = {"sesion_id", "sesion_tipo", "sesion_minutos", "sesion_rpe",
                          "sesion_comentarios", "sesion_orden", "sessions", "delete_session_ids",
                          "molestia_zona"}
     if any(len(form.getlist(campo)) > 1 for campo in form if campo not in campos_repetibles):
-        raise HTTPException(status_code=422, detail="El formulario contiene campos repetidos.")
+        return _error_fecha(request, user, db, fecha_visible, fecha_hoy,
+                            "El formulario contiene campos repetidos.", 422)
+    if target_date is None or any(not isinstance(value, str) for _, value in form.multi_items()):
+        return _error_fecha(request, user, db, fecha_visible, fecha_hoy,
+                            "El formulario debe incluir una fecha válida y respuestas de texto.", 422)
+    fechas_url = request.query_params.getlist("fecha")
+    if (not firmado or not firmado.ok or target_date != fecha_firmada
+            or (fechas_url and fechas_url != [target_date.isoformat()])):
+        return _error_fecha(request, user, db, fecha_visible, fecha_hoy,
+                            "Volvé a abrir el formulario de esta fecha antes de guardar.", 409)
+    error = _validar_fecha(request, user, db, target_date, fecha_hoy)
+    if error is not None:
+        return error
+
+    parte = pd.load_today(db, user.id, target_date)
+    registro_id = firmado.payload["registro_id"]
+    if registro_id is not None and (parte is None or parte.id != registro_id):
+        return _error_fecha(request, user, db, target_date, fecha_hoy,
+                            "El parte cambió. Volvé a abrir el formulario de esta fecha.", 409)
+
+    render = partial(_render_form if _es_parte_historico(parte) else _render_mclean, request, user, db,
+                     fecha=target_date, fecha_hoy=fecha_hoy, contexto_formulario=contexto)
+    destino = f"/parte?fecha={target_date.isoformat()}&ok=1"
     if not _es_parte_historico(parte):
         payload, delete_ids, parse_errors = _parse_mclean_form(form)
         original_token = form.get("edit_state_token") or ""
         review_token = form.get("review_token") or ""
         if parse_errors:
-            return _render_mclean(request, user, parte, form=form, errors=parse_errors,
+            return render(parte=parte, form=form, errors=parse_errors,
                 conflict=bool(review_token), review_token=review_token or None,
                 edit_state_token=original_token, discard_token=form.get("discard_token"), status_code=422)
 
@@ -453,7 +540,7 @@ async def guardar(
             if not verified or not verified.ok or form.get("confirmar_revision") != "si":
                 fresh_review = (issue_conflict_review_token(atleta_id=user.id, fecha=target_date,
                                 registro_id=parte.id, fingerprint=fingerprint) if parte else None)
-                return _render_mclean(request, user, parte, form=form, conflict=True,
+                return render(parte=parte, form=form, conflict=True,
                     message="Revisá el registro actual y confirmá antes de guardar.",
                     review_token=fresh_review, edit_state_token=original_token,
                     discard_token=form.get("discard_token"), status_code=409)
@@ -463,28 +550,30 @@ async def guardar(
         result = pd.save_daily_record(db, atleta_id=user.id, payload=payload,
             edit_state_token=effective_token, discard_token=form.get("discard_token"),
             confirm_discard_sessions=_parse_bool(form.get("confirm_discard_sessions")),
-            explicit_delete_session_ids=delete_ids or None, contrato_sesiones="tipo_diario", fecha=target_date)
+            explicit_delete_session_ids=delete_ids or None, contrato_sesiones="tipo_diario",
+            solo_edicion=registro_id is not None or bool(review_token), fecha=target_date)
         if result.ok:
-            return RedirectResponse(url="/parte?ok=1", status_code=302)
+            return RedirectResponse(url=destino, status_code=302)
+        if result.status == pd.STATUS_CONFLICT and result.parte is None:
+            return _error_fecha(request, user, db, target_date, fecha_hoy, result.message, 409)
         current = result.parte or parte
         if result.status == pd.STATUS_CONFLICT:
             fresh_review = (issue_conflict_review_token(atleta_id=user.id, fecha=target_date,
                             registro_id=current.id, fingerprint=pd.current_fingerprint(current)) if current else None)
-            return _render_mclean(request, user, current, form=form, errors=result.errors,
+            return render(parte=current, form=form, errors=result.errors,
                 message=result.message, conflict=True, review_token=fresh_review,
                 edit_state_token=original_token, discard_token=form.get("discard_token"), status_code=409)
-        return _render_mclean(request, user, current, form=form, errors=result.errors,
+        return render(parte=current, form=form, errors=result.errors,
             message=result.message, conflict=bool(review_token), review_token=review_token or None,
             edit_state_token=original_token, discard_token=form.get("discard_token") or result.discard_token,
             status_code=result.status)
     payload, delete_ids, allow_replace, parse_errors = _session_payload(form)
     if parse_errors:
-        return _render_form(
-            request, user, db,
+        return render(
             parte=parte, form=form, errors=parse_errors,
             message="Hay errores en los datos enviados.",
-            edit_state_token=edit_token,
-            discard_token=discard_token,
+            edit_state_token=form.get("edit_state_token"),
+            discard_token=form.get("discard_token"),
             status_code=422,
         )
 
@@ -502,35 +591,14 @@ async def guardar(
     )
 
     if result.ok:
-        return RedirectResponse(url="/parte?ok=1", status_code=302)
+        return RedirectResponse(url=destino, status_code=302)
 
-    if result.status == pd.STATUS_VALIDATION:
-        return _render_form(
-            request, user, db,
-            parte=result.parte, form=form, errors=result.errors,
-            message=result.message,
-            edit_state_token=result.edit_state_token,
-            discard_token=result.discard_token,
-            status_code=422,
-        )
-
-    if result.status == pd.STATUS_CONFLICT:
-        return _render_form(
-            request, user, db,
-            parte=result.parte, form=form, errors=result.errors,
-            message=result.message, conflict=result.conflict, stale=result.stale,
-            edit_state_token=result.edit_state_token,
-            discard_token=result.discard_token,
-            status_code=409,
-        )
-
-    if result.status == pd.STATUS_NOT_FOUND:
-        return _render_form(
-            request, user, db, form=form, errors=result.errors,
-            message=result.message, status_code=404,
-        )
-
-    return _render_form(
-        request, user, db, form=form, errors=result.errors,
-        message=result.message, status_code=500,
+    if result.status == pd.STATUS_CONFLICT and result.parte is None:
+        return _error_fecha(request, user, db, target_date, fecha_hoy, result.message, 409)
+    return render(
+        parte=result.parte or parte, form=form, errors=result.errors,
+        message=result.message, conflict=result.status == pd.STATUS_CONFLICT,
+        edit_state_token=result.edit_state_token or form.get("edit_state_token"),
+        discard_token=result.discard_token or form.get("discard_token"),
+        status_code=result.status,
     )

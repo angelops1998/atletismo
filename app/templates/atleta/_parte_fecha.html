@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Mi parte diario — {{ club.club_nombre }}{% endblock %}
+
+{% block barra %}
+<header class="barra">
+    <div class="barra-izq">
+        <h1>Mi parte diario</h1>
+        <div class="sub">Parte del <time datetime="{{ fecha.isoformat() }}">{{ fecha|fecha }}</time></div>
+    </div>
+</header>
+{% endblock %}
+
+{% block contenido %}
+{% if error_fecha %}
+<div class="aviso aviso-error aviso-separado" role="alert">{{ error_fecha }}</div>
+{% endif %}
+{% if guardado %}
+<div class="aviso aviso-info aviso-separado" role="status">Parte del {{ fecha|fecha }} guardado.</div>
+{% endif %}
+{% if errores %}
+<div class="aviso aviso-error aviso-separado" role="alert">
+    <strong>Corregí los errores antes de guardar:</strong>
+    <ul>{% for e in errores %}<li>{{ e }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+<section class="card" aria-labelledby="titulo-fecha-parte">
+    <div class="card-head"><h2 id="titulo-fecha-parte">Fecha del parte</h2></div>
+    <div class="card-body">
+        <form method="get" action="/parte" class="filtros-fecha" aria-label="Consultar otra fecha">
+            <label for="fecha-parte">Elegí una fecha</label>
+            <input type="date" name="fecha" id="fecha-parte" value="{{ fecha.isoformat() }}"
+                   max="{{ fecha_hoy.isoformat() }}"{% if fecha_alta %} min="{{ fecha_alta.isoformat() }}"{% endif %} required>
+            <button type="submit" class="btn">Consultar</button>
+        </form>
+        <nav class="filtros-presets" aria-label="Navegar por fecha">
+            {% if fecha_anterior %}<a class="btn btn-sm" href="/parte?fecha={{ fecha_anterior.isoformat() }}">Anterior</a>{% endif %}
+            <a class="btn btn-sm" href="/parte"{% if fecha == fecha_hoy %} aria-current="date"{% endif %}>Hoy</a>
+            {% if fecha_siguiente %}<a class="btn btn-sm" href="/parte?fecha={{ fecha_siguiente.isoformat() }}">Siguiente</a>{% endif %}
+        </nav>
+        <nav aria-label="Últimos siete días">
+            <ul class="parte-dias">
+                {% for dia, estado in fechas_recientes %}
+                <li>
+                    {% if estado == 'Anterior al alta' %}
+                    <span class="parte-dia tenue"><time datetime="{{ dia.isoformat() }}">{{ dia|fecha_corta }}</time>{{ estado }}</span>
+                    {% else %}
+                    <a class="btn parte-dia{% if dia == fecha %} btn-primario{% endif %}" href="/parte?fecha={{ dia.isoformat() }}"{% if dia == fecha %} aria-current="date"{% endif %}>
+                        <time datetime="{{ dia.isoformat() }}">{{ dia|fecha_corta }}</time>{{ estado }}
+                    </a>
+                    {% endif %}
+                </li>
+                {% endfor %}
+            </ul>
+        </nav>
+    </div>
+</section>
+
+{% block formulario %}{% endblock %}
+{% endblock %}

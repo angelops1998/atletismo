@@ -25,9 +25,11 @@ from ..config import get_settings
 # Purpose labels (distinct; never interchangeable).
 PURPOSE_EDIT_STATE = "edit_parte_diaria"
 PURPOSE_DISCARD = "discard_sessions"
+PURPOSE_DAILY_FORM = "daily_form"
 
 DEFAULT_EDIT_EXP_SECONDS = 900  # 15 min
 DEFAULT_DISCARD_EXP_SECONDS = 900  # 15 min
+DEFAULT_FORM_EXP_SECONDS = 86_400
 
 
 def _b64url_encode(raw: bytes) -> str:
@@ -244,7 +246,7 @@ def _verify_token(token: str, expected_purpose: str) -> TokenVerification:
         expected_sig = _sign_payload(payload_b64)
     except Exception:
         return TokenVerification(False, reason="sign_error")
-    if not hmac.compare_digest(expected_sig, sig_b64):
+    if not sig_b64.isascii() or not hmac.compare_digest(expected_sig, sig_b64):
         return TokenVerification(False, reason="bad_signature")
     try:
         payload = json.loads(_b64url_decode(payload_b64).decode("utf-8"))
@@ -256,6 +258,24 @@ def _verify_token(token: str, expected_purpose: str) -> TokenVerification:
     if not isinstance(exp, int) or _now_ts() > exp:
         return TokenVerification(False, payload=payload, reason="expired")
     return TokenVerification(True, payload=payload)
+
+
+def issue_daily_form_token(*, atleta_id: int, fecha: date, registro_id: int | None) -> str:
+    """Bind the open form to an athlete and day, including an empty form."""
+    return _issue_token({
+        "purpose": PURPOSE_DAILY_FORM,
+        "atleta_id": atleta_id,
+        "fecha": fecha.isoformat(),
+        "registro_id": registro_id,
+    }, DEFAULT_FORM_EXP_SECONDS)
+
+
+def verify_daily_form_token(token: str, *, atleta_id: int) -> TokenVerification:
+    result = _verify_token(token, PURPOSE_DAILY_FORM)
+    if (result.reason == "wrong_purpose" or not result.payload
+            or result.payload.get("atleta_id") != atleta_id):
+        return TokenVerification(False, reason="binding_mismatch")
+    return result
 
 
 def issue_edit_state_token(

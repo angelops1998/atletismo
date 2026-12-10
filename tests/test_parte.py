@@ -9,7 +9,7 @@ import pytest
 
 from app.models.parte_diaria import ParteDiaria
 from app.services import parte_diaria as pd
-from conftest import con_csrf, crear_usuario, entrar
+from conftest import crear_usuario, entrar, formulario_parte
 from app.routers.parte import FormParseError, _mmss_seconds
 
 
@@ -32,9 +32,9 @@ def _session_str(items):
     )
 
 
-def completo(client, **campos):
+def completo(client, *, fecha=None, **campos):
     datos = {
-        "csrf_token": con_csrf(client, "/parte"),
+        **formulario_parte(client, fecha),
         "sueno_calidad": "7", "horas_sueno": "7.5", "fatiga": "4",
         "dolor_muscular": "3", "estres": "4", "animo": "8",
         "entreno_hoy": "si",
@@ -600,9 +600,8 @@ class TestInputParsing:
 
     def test_repeated_sessions_fields_crean_multiples(self, client, db, atleta):
         entrar(client, atleta)
-        csrf = con_csrf(client, "/parte")
         data = {
-            "csrf_token": csrf,
+            **formulario_parte(client),
             "sueno_calidad": "7", "horas_sueno": "7.5", "fatiga": "4",
             "dolor_muscular": "3", "estres": "4", "animo": "8",
             "entreno_hoy": "si",
@@ -825,11 +824,11 @@ class TestRenderizado:
         entrar(client, atleta)
         r = client.get("/parte")
         assert r.status_code == 200
-        assert "Enviar mi parte" in r.text
+        assert "Enviar parte del" in r.text
         client.post("/parte", data=completo(client), follow_redirects=False)
         r = client.get("/parte")
         assert r.status_code == 200
-        assert "Guardar los cambios" in r.text
+        assert "Guardar cambios del" in r.text
 
 
 class TestCondicionales:
