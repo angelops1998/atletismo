@@ -407,7 +407,9 @@ def test_rechazo_de_fechas_futuras_en_get_y_post_firmado(client, db):
 
     vigente = client.get("/parte")
     assert f'max="{hoy.isoformat()}"' in vigente.text
-    assert "data-siguiente-temporal hidden" in vigente.text
+    assert 'data-abrir-temporal disabled>Siguiente</button>' in vigente.text
+    assert "data-manana-temporal disabled" in vigente.text
+    assert f'href="/parte?fecha={manana.isoformat()}"' not in vigente.text
     for respuesta in (client.get("/parte", params={"fecha": manana}), client.post("/parte", data=body)):
         assert respuesta.status_code == 422
         assert "data-parte-edicion" not in respuesta.text

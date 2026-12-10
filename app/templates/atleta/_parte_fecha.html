@@ -39,8 +39,7 @@
         <nav class="parte-atajos" aria-label="Navegar por fecha">
             {{ enlace_fecha("Anterior", fecha_anterior) }}
             {% if contexto_formulario and fecha == fecha_hoy %}
-            <span class="btn" aria-disabled="true" data-siguiente-estatico>Siguiente</span>
-            <button class="btn" type="button" data-siguiente-temporal hidden>Siguiente</button>
+            <button class="btn" type="button" data-abrir-temporal disabled>Siguiente</button>
             {% else %}
             {{ enlace_fecha("Siguiente", fecha_siguiente) }}
             {% endif %}
@@ -59,8 +58,9 @@
                 <span>{{ inicio_periodo|fecha_corta }} – {{ fin_periodo|fecha_corta }}</span>
                 {{ enlace_fecha("Semana siguiente", periodo_siguiente) }}
             </div>
-            <ul class="parte-dias">
-                {% for dia, estado in fechas_recientes %}
+            {% set mostrar_manana = fin_periodo == fecha_hoy and fecha_hoy < fecha_hoy.max %}
+            <ul class="parte-dias{% if mostrar_manana %} parte-dias-con-manana{% endif %}">
+                {% for dia, estado in fechas_recientes|reverse %}
                 {% set seleccionada = dia == fecha %}
                 {% set detalle %}
                     <time datetime="{{ dia.isoformat() }}">{{ dias_semana[dia.weekday()] }} {{ '%02d/%02d'|format(dia.day, dia.month) }}</time>
@@ -74,6 +74,15 @@
                     {% endif %}
                 </li>
                 {% endfor %}
+                {% if mostrar_manana %}
+                {% set manana = fecha_hoy.fromordinal(fecha_hoy.toordinal() + 1) %}
+                <li>
+                    <button class="btn parte-dia" type="button" data-abrir-temporal data-manana-temporal disabled>
+                        <time datetime="{{ manana.isoformat() }}">{{ dias_semana[manana.weekday()] }} {{ '%02d/%02d'|format(manana.day, manana.month) }}</time>
+                        <span>Mañana</span>
+                    </button>
+                </li>
+                {% endif %}
             </ul>
         </nav>
     </div>

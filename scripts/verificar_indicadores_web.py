@@ -592,7 +592,7 @@ def verificacion(capturas_dir: Path | None = None):
             }"""
             _correr_playwright(playwright, tmp, url, js3)
             with Session(motor3) as db:
-                viajero = User(username="atleta_ux04", role="atleta", hashed_password=hash_sintetico)
+                viajero = User(username="atleta_ux05", role="atleta", hashed_password=hash_sintetico)
                 db.add(viajero)
                 db.flush()
                 db.add(ParteDiaria(
@@ -609,7 +609,7 @@ def verificacion(capturas_dir: Path | None = None):
             fecha_fija = datetime(2027, 1, 10, 14, tzinfo=TZ)
             with patch("app.tiempo.ahora", return_value=fecha_fija):
                 _correr_playwright(playwright, tmp, url, f"async page => await ({viajes})(page, {datos_viajes})")
-            print("Chrome: confirmaciones dominicales y protocolo ATL-UX-04 verificados.")
+            print("Chrome: confirmaciones dominicales y protocolo ATL-UX-05 verificados.")
             motor3.dispose()
             print("Chrome: indicadores ATL-IMP-03, panel ATL-IMP-04, menú Más sin JS, vistas ATL-IMP-06 y flujo retroactivo ATL-IMP-08 verificados.")
     finally:

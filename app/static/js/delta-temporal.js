@@ -14,7 +14,7 @@ import {prepararReto} from "./delta-retos.js";
   var avance = modal.querySelector("[data-temporal-avanzar]");
   var numero = modal.querySelector("[data-temporal-numero]");
   var progreso = modal.querySelector("[data-temporal-progreso]");
-  var siguiente = document.querySelector("[data-siguiente-temporal]");
+  var resolucion = modal.querySelector("[data-temporal-resolucion]");
   var ultimaVariante = new WeakMap();
   var comprobarReto = new Map();
   var reaccion = modal.querySelector("[data-temporal-reaccion]");
@@ -43,6 +43,7 @@ import {prepararReto} from "./delta-retos.js";
     formulario.reset();
     reaccion.hidden = true;
     modal.querySelectorAll("[data-temporal-variantes]").forEach(cambiarMensaje);
+    resolucion.querySelector("[data-resolucion-contenido]").replaceChildren(variante(resolucion));
     modal.querySelectorAll("[data-temporal-desafio]").forEach(function (nodo) {
       comprobarReto.set(nodo, prepararReto(nodo));
       nodo.querySelector("[data-temporal-error]").hidden = true;
@@ -99,6 +100,10 @@ import {prepararReto} from "./delta-retos.js";
       if (campos) campos.disabled = panel !== etapa;
     });
     var ultimo = indice === etapas.length - 1;
+    modal.classList.toggle("delta-temporal-final", ultimo);
+    modal.setAttribute("aria-labelledby", ultimo ? "delta-certificado-sello delta-certificado-titulo" : "delta-temporal-titulo");
+    if (ultimo) modal.removeAttribute("aria-describedby");
+    else modal.setAttribute("aria-describedby", "delta-temporal-etapa");
     numero.textContent = indice + 1;
     progreso.value = indice + 1;
     avance.textContent = etapa.dataset.temporalAccion || textos.continuar;
@@ -108,15 +113,16 @@ import {prepararReto} from "./delta-retos.js";
     var espera = etapa.querySelector("[data-temporal-espera]");
     if (espera) iniciarEspera(espera);
     etapa.scrollTop = 0;
-    etapa.querySelector("h3").focus({preventScroll: true});
+    if (modal.open) etapa.querySelector("h3").focus({preventScroll: true});
   }
 
   function abrir(activador) {
     if (modal.open) return;
     origen = activador;
     configurarIntento();
-    modal.showModal();
     mostrar(0);
+    modal.showModal();
+    etapas[0].querySelector("h3").focus({preventScroll: true});
   }
 
   function revisarFecha() {
@@ -163,11 +169,10 @@ import {prepararReto} from "./delta-retos.js";
   fecha.form.addEventListener("submit", function (evento) {
     if (modal.open || revisarFecha()) evento.preventDefault();
   });
-  if (siguiente) {
-    siguiente.addEventListener("click", function () { abrir(siguiente); });
-    siguiente.hidden = false;
-    document.querySelector("[data-siguiente-estatico]").hidden = true;
-  }
+  document.querySelectorAll("[data-abrir-temporal]").forEach(function (boton) {
+    boton.addEventListener("click", function () { abrir(boton); });
+    boton.disabled = false;
+  });
   // El calendario nativo debe permitir elegir el futuro solo con el diálogo operativo.
   fecha.removeAttribute("max");
 })();

@@ -9,24 +9,44 @@ async (page, datos) => {
   };
   const login = async tab => {
     await tab.goto(datos.origen + "/auth/login");
-    await tab.locator("input[name=identificador]").fill("atleta_ux04");
+    await tab.locator("input[name=identificador]").fill("atleta_ux05");
     await tab.locator("input[name=password]").fill(datos.clave);
     await tab.getByRole("button", {name: "Entrar"}).click();
   };
   const irAlParte = (tab, fecha = hoy) => tab.goto(datos.origen + "/parte?fecha=" + fecha);
   const preguntarPorEntreno = tab => tab.locator('label[for="entreno_hoy_si"]').click();
   const confirmarDomingo = page.locator("[data-delta-domingo]");
-  const temporal = page.getByRole("dialog", {name: "Departamento de Viajes Temporales de Delta"});
+  const temporal = page.locator("[data-delta-temporal]");
   const etapaActiva = temporal.locator("[data-temporal-etapa]:not([hidden])");
   const continuar = temporal.locator("[data-temporal-avanzar]");
   const nombreEtapa = nombre => etapaActiva.getByRole("heading", {name: nombre, exact: true}).waitFor();
   const siguiente = page.getByRole("button", {name: "Siguiente", exact: true});
+  const manana = page.getByRole("button", {name: /Mañana$/});
+  const dias = page.locator(".parte-dias li");
+  const fechasDe = lista => lista.locator("time").evaluateAll(fechas => fechas.map(fecha => fecha.dateTime));
   const borrador = page.locator("#comentarios");
   const fecha = page.locator("#fecha-parte");
 
   await page.setViewportSize({width: 390, height: 844});
   await login(page);
   await irAlParte(page);
+  if (datos.capDir) {
+    await page.screenshot({path: datos.capDir + "/atl-ux-05-calendario-390.png", animations: "disabled"});
+  }
+  const recientes = await fechasDe(dias);
+  comprobar(recientes.length === 8 && recientes.at(-2) === hoy && recientes.at(-1) === futuro &&
+    recientes.every((dia, indice) => indice === 0 || recientes[indice - 1] < dia),
+  "La tira reciente no muestra ocho días en orden, con mañana después de hoy.");
+  comprobar(await manana.isEnabled() && await manana.getAttribute("type") === "button",
+    "Mañana debe abrir el protocolo mediante un botón.");
+  await page.getByRole("link", {name: "Semana anterior"}).click();
+  await page.waitForURL("**/parte?fecha=" + domingoGuardado);
+  const anteriores = await fechasDe(dias);
+  comprobar(anteriores.length === 7 && anteriores.at(-1) === domingoGuardado &&
+    anteriores.every((dia, indice) => indice === 0 || anteriores[indice - 1] < dia) &&
+    await manana.count() === 0, "La navegación del período anterior cambió.");
+  await page.getByRole("link", {name: "Semana siguiente"}).click();
+  await page.waitForURL("**/parte?fecha=" + hoy);
   await preguntarPorEntreno(page);
   await confirmarDomingo.getByRole("heading", {name: "¿Entrenaste hoy?", exact: true}).waitFor();
   await confirmarDomingo.getByRole("button", {name: "Continuar"}).click();
@@ -45,11 +65,11 @@ async (page, datos) => {
     if (new URL(request.url()).pathname === "/parte") solicitudesParte.push(request.method());
   });
 
-  await siguiente.press("Enter");
+  await manana.press("Enter");
   await temporal.waitFor({timeout: 5000});
   await nombreEtapa("Anomalía temporal detectada");
   const variantes = await temporal.locator("[data-temporal-etapa]").evaluateAll(etapas =>
-    etapas.map(etapa => etapa.querySelectorAll("[data-temporal-variantes] > template").length));
+    etapas.map(etapa => etapa.querySelectorAll(":is([data-temporal-variantes], [data-temporal-resolucion]) > template").length));
   comprobar(variantes.length === 10 && variantes.every(total => total >= 5), "Alguna etapa tiene menos de cinco mensajes.");
   const primerMensaje = await etapaActiva.locator("[data-temporal-variantes] p").textContent();
   await continuar.click();
@@ -61,7 +81,7 @@ async (page, datos) => {
   comprobar(await continuar.isDisabled(), "Se puede saltar la consulta ficticia.");
   await temporal.getByRole("button", {name: "Abandonar"}).click();
   await temporal.waitFor({state: "hidden"});
-  comprobar(await siguiente.evaluate(el => el === document.activeElement), "No se devolvió el foco a Siguiente.");
+  comprobar(await manana.evaluate(el => el === document.activeElement), "No se devolvió el foco a Mañana.");
 
   await fecha.fill(futuro);
   if (!(await temporal.isVisible())) await fecha.press("Tab");
@@ -80,7 +100,7 @@ async (page, datos) => {
   await etapaActiva.getByRole("status").filter({hasText: "misterioso"}).waitFor();
 
   const captura = async nombre => {
-    if (datos.capDir) await page.screenshot({path: datos.capDir + "/atl-ux-04-" + nombre + ".png", animations: "disabled"});
+    if (datos.capDir) await page.screenshot({path: datos.capDir + "/atl-ux-05-" + nombre + ".png", animations: "disabled"});
   };
   const espera = async (titulo, segundos) => {
     const inicio = Date.now();
@@ -153,7 +173,14 @@ async (page, datos) => {
   await page.setViewportSize({width: 390, height: 844});
   await espera("Revisión burocrática", 10);
   await continuar.click();
-  await nombreEtapa("Declaración jurada temporal");
+  await nombreEtapa("Términos y condiciones intertemporales");
+  const terminos = await etapaActiva.getByRole("listitem").allTextContents();
+  comprobar(JSON.stringify(terminos) === JSON.stringify([
+    "Me comprometo a no dar spoilers del futuro.",
+    "Comprendo que Delta no cubre daños ocasionados por paradojas temporales.",
+    "Acepto que el entrenador de esta dimensión tiene la última palabra.",
+    "Reconozco que probablemente habría sido más fácil esperar hasta mañana."
+  ]) && await continuar.textContent() === "Aceptar y continuar", "Los términos intertemporales cambiaron.");
   await continuar.click();
   await etapaActiva.getByRole("alert").waitFor();
   await captura("deslizante-390");
@@ -194,14 +221,32 @@ async (page, datos) => {
 
   await espera("Autorización definitiva", 15);
   await continuar.click();
-  await nombreEtapa("Certificado ficticio de viajero temporal");
-  const sello = etapaActiva.getByText("Rechazado", {exact: true});
+  const sello = etapaActiva.getByText("RECHAZADO", {exact: true});
   await sello.waitFor();
-  const resolucion = await etapaActiva.locator("[data-temporal-variantes] p").textContent();
+  const opciones = [
+    ["Aprobado en otra línea temporal.", "En esta, no.", "Gracias por perder tu tiempo con nosotros."],
+    ["Tu solicitud ha sido aprobada.", "Con efecto a partir de mañana.", "Podías haber esperado."],
+    ["El entrenador del futuro respondió.", "Dijo que no.", "Atentamente, administración."],
+    ["Encontramos una realidad en la que está permitido.", "Lamentablemente, no es esta.", "Gracias por tu comprensión."],
+    ["Enhorabuena. Has superado todas las verificaciones.", "Eso no cambia absolutamente nada.", "Volvé mañana. Literalmente."],
+    ["Hemos consultado con tu yo del futuro.", "Dice que todavía no entrenaste.", "Caso cerrado."],
+    ["Solicitud denegada por motivos técnicos.", "Mañana todavía no existe.", "Disculpa las molestias."]
+  ].map(respuesta => JSON.stringify(respuesta));
+  const versiones = await etapaActiva.locator("[data-temporal-resolucion] > template").evaluateAll(plantillas =>
+    plantillas.map(p => JSON.stringify(Array.from(p.content.children, linea => linea.textContent))));
+  const lineas = etapaActiva.locator("[data-resolucion-contenido] > *");
+  const resolucion = JSON.stringify(await lineas.allTextContents());
+  comprobar(JSON.stringify(versiones) === JSON.stringify(opciones) && opciones.includes(resolucion),
+    "La resolución no coincide con una de las siete opciones exactas de tres líneas.");
+  comprobar(!await temporal.locator("#delta-temporal-titulo").isVisible() &&
+    !await temporal.locator("[data-temporal-progreso]").isVisible() &&
+    await temporal.locator("[data-temporal-progreso]").getAttribute("value") === "10",
+  "La resolución conserva encabezados del trámite o se adelantó al final.");
+  comprobar(await page.getByRole("dialog", {name: /^RECHAZADO /}).isVisible(),
+    "El nombre accesible del certificado no anuncia el rechazo.");
   comprobar(await sello.evaluate(el => getComputedStyle(el).animationName === "delta-sellar"), "Falta la animación del sello.");
   await page.emulateMedia({reducedMotion: "reduce"});
   comprobar(await sello.evaluate(el => getComputedStyle(el).animationName === "none"), "El sello ignora el movimiento reducido.");
-  comprobar(await temporal.locator("[data-temporal-progreso]").getAttribute("value") === "10", "El progreso no llegó al final.");
   for (const ancho of [320, 390, 1440]) {
     await page.setViewportSize({width: ancho, height: ancho === 1440 ? 900 : 780});
     const medidas = await temporal.evaluate(el => {
@@ -211,8 +256,16 @@ async (page, datos) => {
     });
     comprobar(medidas.left >= 0 && medidas.right <= medidas.viewport && medidas.contenido <= medidas.ancho + 1,
       "Desborde horizontal del protocolo: " + JSON.stringify(medidas));
+    const estilo = await sello.evaluate(el => {
+      const css = getComputedStyle(el);
+      const giro = new DOMMatrixReadOnly(css.transform);
+      return {borde: css.borderTopStyle, grados: Math.atan2(giro.b, giro.a) * 180 / Math.PI,
+        ancho: el.offsetWidth, centrado: getComputedStyle(el.parentElement).textAlign};
+    });
+    comprobar(estilo.borde === "double" && Math.abs(estilo.grados + 9) < 0.1 && estilo.centrado === "center" &&
+      (ancho !== 1440 || estilo.ancho === 250), "El sello no respeta la composición: " + JSON.stringify(estilo));
     if (datos.capDir && ancho !== 320) {
-      await page.screenshot({path: datos.capDir + "/atl-ux-04-certificado-" + ancho + ".png", animations: "disabled"});
+      await page.screenshot({path: datos.capDir + "/atl-ux-05-certificado-" + ancho + ".png", animations: "disabled"});
     }
   }
   await temporal.getByRole("button", {name: "Volver al parte"}).click();
@@ -224,8 +277,9 @@ async (page, datos) => {
     "La simulación navegó o pidió guardar el parte.");
 
   await siguiente.click();
-  const nuevoCertificado = temporal.locator("[data-temporal-etapa]").last().locator("[data-temporal-variantes] p");
-  comprobar(await nuevoCertificado.textContent() !== resolucion, "La resolución final no cambió en el nuevo intento.");
+  const nuevoCertificado = JSON.stringify(await temporal.locator("[data-resolucion-contenido] > *").allTextContents());
+  comprobar(nuevoCertificado !== resolucion && opciones.includes(nuevoCertificado),
+    "La resolución del nuevo intento no cambió o no coincide con las opciones.");
   const reiniciado = temporal.locator('[data-temporal-desafio="codigo"] input');
   comprobar(await reiniciado.inputValue() === "", "Se retuvo el código del intento previo.");
   await page.keyboard.press("Escape");
@@ -256,8 +310,10 @@ async (page, datos) => {
     await login(tab);
     await irAlParte(tab);
     comprobar(await tab.locator("#fecha-parte").getAttribute("max") === hoy, "Falta el límite HTML.");
-    comprobar(await tab.getByRole("button", {name: "Siguiente", exact: true}).count() === 0,
-      "Se ofrece el procedimiento sin JavaScript.");
+    comprobar(await tab.getByRole("button", {name: "Siguiente", exact: true}).isDisabled() &&
+      await tab.getByRole("button", {name: /Mañana$/}).isDisabled() &&
+      (await fechasDe(tab.locator(".parte-dias li"))).at(-1) === futuro,
+    "Mañana o Siguiente quedaron habilitados sin JavaScript.");
     await tab.locator("#fecha-parte").fill(futuro);
     comprobar(await tab.locator("#fecha-parte").evaluate(el => el.validity.rangeOverflow),
       "HTML acepta una fecha futura.");

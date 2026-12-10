@@ -39,6 +39,7 @@
                 "¿Mañana? Pero si todavía estamos a " ~ (fecha_hoy|fecha) ~ ".",
                 "O te equivocaste de fecha o tenemos un problema bastante interesante.",
                 "Hola. ¿Sos vos o sos vos de mañana?",
+                "¿Tienes acceso anticipado a mañana o cómo funciona esto?",
                 "El futuro queda en el piso de arriba. Hoy no anda el ascensor.",
                 "Se abrió una grieta en el espacio-tiempo. O tocaste Siguiente."
             ]) }}
@@ -84,7 +85,8 @@
             <h3 tabindex="-1">CAPTCHA de la oficina</h3>
             {{ variantes([
                 "Si sos una IA, por favor, colaborá un poquito.",
-                "La impresora jura que eso se lee.",
+                "La impresora funciona, pero en otra dimensión.",
+                "ChatGPT, ¿eres tú?",
                 "El sello de calidad es ilegible. El código debería verse.",
                 "No te preocupes. A nosotros también nos salió torcida la primera copia.",
                 "Es un CAPTCHA simulado. No sabe quién sos y tampoco le interesa."
@@ -112,7 +114,7 @@
                 "El archivador mezcló todo. Qué sorpresa.",
                 "Pedimos fotos del futuro. Nos mandaron dibujitos.",
                 "La oficina compró un catálogo de símbolos. Había que amortizarlo.",
-                "Sí, hay otra comprobación. La anterior era de otro escritorio."
+                "Sí, otro CAPTCHA. A nosotros tampoco nos gusta."
             ]) }}
             <div class="delta-reto" data-temporal-desafio="cuadricula">
                 <template data-reto-cuerpo>
@@ -131,20 +133,28 @@
                 "Un momento, falta fotocopiar algo.",
                 "Falta la copia de la copia. La original no sirve.",
                 "El servidor se reinició en 1985.",
+                "Falta una firma.",
+                "¿Quién tenía que firmar esto?",
                 "Está firmado. Ahora falta alguien que firme la firma.",
                 "Lo tiene otra oficina. Estamos averiguando en qué siglo."
             ]) }}
         </section>
 
-        <section data-temporal-etapa hidden>
-            <h3 tabindex="-1">Declaración jurada temporal</h3>
+        <section data-temporal-etapa data-temporal-accion="Aceptar y continuar" hidden>
+            <h3 tabindex="-1">Términos y condiciones intertemporales</h3>
             {{ variantes([
-                "En vez de firmar, encajá la pieza. Modernizamos el trámite.",
-                "La pieza va donde calza. Al fin, una regla razonable.",
-                "El sello se cayó del formulario. ¿Lo acomodás?",
-                "El papel se deformó un poco. Digamos que fue el espacio-tiempo.",
-                "Arrastrá la pieza. Las flechas también sirven, aunque en el manual no diga."
+                "El futuro también tiene letra chica.",
+                "Sí, estos términos los escribimos antes de que ocurriera el problema.",
+                "La oficina acepta sugerencias. En el futuro, quizá.",
+                "Solo cuatro cláusulas. El resto se perdió en una paradoja.",
+                "Para aceptar, encajá la pieza. Es lo más sencillo del trámite."
             ]) }}
+            <ul class="delta-temporal-terminos">
+                <li>Me comprometo a no dar spoilers del futuro.</li>
+                <li>Comprendo que Delta no cubre daños ocasionados por paradojas temporales.</li>
+                <li>Acepto que el entrenador de esta dimensión tiene la última palabra.</li>
+                <li>Reconozco que probablemente habría sido más fácil esperar hasta mañana.</li>
+            </ul>
             <div class="delta-reto" data-temporal-desafio="deslizante">
                 <template data-reto-cuerpo>
                     <legend>Deslizá la pieza hasta el hueco</legend>
@@ -165,6 +175,7 @@
             {{ variantes([
                 "Una casilla más. Prometer que es la última requiere otra casilla.",
                 "Antes alcanzaba con un sí. Después hubo una reunión.",
+                "A estas alturas ya es algo personal, ¿no?",
                 "Esto lo pidió el comité de simplificación.",
                 "Confirmá la confirmación. Sí, nosotros también lo leímos.",
                 "Marcá la casilla. Lo que pase después es culpa del formulario."
@@ -174,7 +185,7 @@
                     <legend>Confirmá que seguís acá</legend>
                     <label class="delta-temporal-opcion"><input type="checkbox" data-reto-casilla> Sigo acá. En esta línea temporal.</label>
                     <div data-reto-adicional hidden>
-                        <p>Bien. Ahora marcá el símbolo del comprobante.</p>
+                        <p>Perfecto. Humano, aparentemente. Ahora marcá el símbolo del comprobante.</p>
                         <div class="delta-reto-muestra" data-reto-muestra></div>
                         <div class="delta-reto-cuadricula" data-reto-cuadricula role="group" aria-label="Comprobación de la casilla"></div>
                     </div>
@@ -191,24 +202,32 @@
                 "El comité se reunió. Nadie trajo la llave.",
                 "Ya casi. Esta vez es en serio.",
                 "El sello dice «mañana». Con eso les alcanzó para abrir un debate.",
-                "La persona que autoriza está autorizando a la persona que autoriza."
+                "La persona que autoriza está autorizando a la persona que autoriza.",
+                "El encargado de las autorizaciones todavía no ha nacido.",
+                "El encargado salió a almorzar en 1985.",
+                "Tenemos el permiso. Ahora necesitamos el permiso para usar el permiso."
             ]) }}
         </section>
 
         <section data-temporal-etapa hidden>
-            <div class="delta-temporal-certificado">
-                <p class="delta-certificado-membrete">Mesa de entradas · Archivo de imposibles</p>
-                <h3 tabindex="-1">Certificado ficticio de viajero temporal</h3>
-                <p class="delta-temporal-sello">Rechazado</p>
-                {{ variantes([
-                    "Aprobado en otra línea temporal. En esta, no.",
-                    "Gracias por perder tu tiempo con nosotros.",
-                    "El entrenador del futuro dijo que no.",
-                    "Volvé mañana. Literalmente.",
-                    "Bueno, parece que no.",
-                    "El sistema aprobó la fotocopia. El viaje, no."
-                ]) }}
-                <p>La fecha futura sigue inhabilitada. Tu borrador quedó como estaba.</p>
+            <div class="delta-temporal-certificado" data-temporal-resolucion>
+                <p id="delta-certificado-sello" class="delta-temporal-sello">RECHAZADO</p>
+                <div data-resolucion-contenido></div>
+                {% for principal, secundaria, cierre in [
+                    ("Aprobado en otra línea temporal.", "En esta, no.", "Gracias por perder tu tiempo con nosotros."),
+                    ("Tu solicitud ha sido aprobada.", "Con efecto a partir de mañana.", "Podías haber esperado."),
+                    ("El entrenador del futuro respondió.", "Dijo que no.", "Atentamente, administración."),
+                    ("Encontramos una realidad en la que está permitido.", "Lamentablemente, no es esta.", "Gracias por tu comprensión."),
+                    ("Enhorabuena. Has superado todas las verificaciones.", "Eso no cambia absolutamente nada.", "Volvé mañana. Literalmente."),
+                    ("Hemos consultado con tu yo del futuro.", "Dice que todavía no entrenaste.", "Caso cerrado."),
+                    ("Solicitud denegada por motivos técnicos.", "Mañana todavía no existe.", "Disculpa las molestias.")
+                ] %}
+                <template>
+                    <h3 id="delta-certificado-titulo" tabindex="-1">{{ principal }}</h3>
+                    <p class="delta-certificado-secundaria">{{ secundaria }}</p>
+                    <p class="delta-certificado-cierre">{{ cierre }}</p>
+                </template>
+                {% endfor %}
             </div>
         </section>
 

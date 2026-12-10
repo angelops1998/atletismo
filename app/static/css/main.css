@@ -376,7 +376,9 @@ h3 { font-size: 16px; font-weight: 700; }
     white-space: normal;
 }
 .parte-atajos .btn[aria-disabled],
-.parte-periodo .btn[aria-disabled] {
+.parte-periodo .btn[aria-disabled],
+.parte-atajos .btn:disabled,
+.parte-periodo .btn:disabled {
     color: var(--gris);
     background: var(--superficie-2);
     cursor: default;
@@ -434,6 +436,7 @@ h3 { font-size: 16px; font-weight: 700; }
     .parte-periodo-cabecera { grid-template-columns: max-content 1fr max-content; align-items: center; }
     .parte-periodo-cabecera > span:not(.btn) { grid-column: auto; grid-row: auto; }
     .parte-dias { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+    .parte-dias-con-manana { grid-template-columns: repeat(8, minmax(0, 1fr)); }
     .parte-dias .parte-dia { font-size: 12px; }
     .parte-envio { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .parte-envio .apunte { grid-column: 2; }
