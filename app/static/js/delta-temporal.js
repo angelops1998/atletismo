@@ -1,3 +1,5 @@
+import {prepararReto} from "./delta-retos.js";
+
 (function () {
   "use strict";
 
@@ -14,6 +16,9 @@
   var progreso = modal.querySelector("[data-temporal-progreso]");
   var siguiente = document.querySelector("[data-siguiente-temporal]");
   var ultimaVariante = new WeakMap();
+  var comprobarReto = new Map();
+  var reaccion = modal.querySelector("[data-temporal-reaccion]");
+  var abandonar = salida.textContent.trim();
   var limite = Date.parse(fecha.max);
   var fechaValida = fecha.value;
   var indice = 0;
@@ -30,13 +35,16 @@
     return elegida.content.cloneNode(true);
   }
 
+  function cambiarMensaje(nodo) {
+    nodo.querySelector("p").replaceChildren(variante(nodo));
+  }
+
   function configurarIntento() {
     formulario.reset();
-    modal.querySelectorAll("[data-temporal-variantes]").forEach(function (nodo) {
-      nodo.querySelector("p").replaceChildren(variante(nodo));
-    });
+    reaccion.hidden = true;
+    modal.querySelectorAll("[data-temporal-variantes]").forEach(cambiarMensaje);
     modal.querySelectorAll("[data-temporal-desafio]").forEach(function (nodo) {
-      nodo.querySelector("fieldset").replaceChildren(variante(nodo));
+      comprobarReto.set(nodo, prepararReto(nodo));
       nodo.querySelector("[data-temporal-error]").hidden = true;
     });
   }
@@ -44,23 +52,37 @@
   function iniciarEspera(panel) {
     var segundos = Number(panel.dataset.temporalEspera);
     var vence = performance.now() + segundos * 1000;
+    var pausa = segundos === 15 ? 1.5 : 0;
     var barra = panel.querySelector("progress");
     var restante = panel.querySelector("[data-tiempo-restante]");
     var lista = panel.querySelector("[data-espera-lista]");
+    var mensajes = panel.querySelector("[data-temporal-variantes]");
+    var ultimoMensaje = 0;
     avance.disabled = true;
-    panel.classList.add("delta-temporal-en-curso");
     lista.textContent = "";
 
     function actualizar() {
-      var faltan = Math.max(0, vence - performance.now());
-      barra.value = segundos - faltan / 1000;
-      restante.textContent = textos.restante.replace("{segundos}", Math.ceil(faltan / 1000));
+      var faltan = Math.max(0, (vence - performance.now()) / 1000);
       if (faltan === 0) {
         clearInterval(reloj);
-        panel.classList.remove("delta-temporal-en-curso");
+        barra.value = 100;
         avance.disabled = false;
         lista.textContent = textos.lista;
         restante.textContent = textos.lista;
+        return;
+      }
+
+      var transcurrido = segundos - faltan;
+      var enPausa = faltan <= pausa;
+      var porcentaje = enPausa ? 99 : Math.floor(99 * transcurrido / (segundos - pausa));
+      barra.value = porcentaje;
+      restante.textContent = textos.restante.replace("{porcentaje}", porcentaje)
+        .replace("{segundos}", Math.ceil(faltan));
+      var tramo = enPausa ? 3 : Math.min(2, Math.floor(3 * transcurrido / segundos));
+      if (tramo !== ultimoMensaje) {
+        ultimoMensaje = tramo;
+        if (enPausa) mensajes.querySelector("p").textContent = textos.pausa;
+        else cambiarMensaje(mensajes);
       }
     }
     reloj = setInterval(actualizar, 100);
@@ -82,10 +104,10 @@
     avance.textContent = etapa.dataset.temporalAccion || textos.continuar;
     avance.hidden = ultimo;
     avance.disabled = false;
-    salida.textContent = ultimo ? textos.cerrar : salida.dataset.temporalSalir;
+    salida.textContent = ultimo ? textos.cerrar : abandonar;
     var espera = etapa.querySelector("[data-temporal-espera]");
     if (espera) iniciarEspera(espera);
-    modal.scrollTop = 0;
+    etapa.scrollTop = 0;
     etapa.querySelector("h3").focus({preventScroll: true});
   }
 
@@ -111,19 +133,26 @@
     evento.preventDefault();
     if (avance.disabled || avance.hidden) return;
     var reto = etapas[indice].querySelector("[data-temporal-desafio]");
-    if (reto && !reto.querySelector("input[data-respuesta]:checked")) {
-      reto.querySelector("[data-temporal-error]").hidden = false;
-      reto.querySelector("input:checked").focus();
+    if (reto && !comprobarReto.get(reto)()) {
+      var error = reto.querySelector("[data-temporal-error]");
+      cambiarMensaje(error);
+      error.hidden = false;
+      reto.querySelector("input, button").focus();
       return;
     }
     mostrar(indice + 1);
   });
-  salida.dataset.temporalSalir = salida.textContent.trim();
+  formulario.addEventListener("change", function (evento) {
+    if (!evento.target.matches("input[data-reaccion]")) return;
+    reaccion.textContent = evento.target.dataset.reaccion;
+    reaccion.hidden = false;
+  });
   salida.addEventListener("click", function () { modal.close(); });
   modal.addEventListener("close", function () {
     if (modal.open) return;
     clearInterval(reloj);
     formulario.reset();
+    comprobarReto.clear();
     modal.querySelectorAll("[data-temporal-desafio] fieldset").forEach(function (reto) {
       reto.replaceChildren();
     });

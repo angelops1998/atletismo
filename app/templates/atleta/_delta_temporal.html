@@ -1,35 +1,27 @@
-{% from "_iconos.html" import icono %}
-
-{% macro variantes(mensajes) -%}
-<div data-temporal-variantes>
+{% macro variantes(mensajes, selector="data-temporal-variantes") -%}
+<div {{ selector }}{% if selector == "data-temporal-error" %} class="delta-temporal-error" role="alert" hidden{% endif %}>
     <p></p>
     {% for mensaje in mensajes %}<template>{{ mensaje }}</template>{% endfor %}
 </div>
 {%- endmacro %}
 
 {% macro espera(segundos, mensajes) -%}
-{{ variantes(mensajes) }}
 <div class="delta-temporal-espera" data-temporal-espera="{{ segundos }}">
-    <div class="delta-temporal-pista" aria-hidden="true">{{ icono('corredor') }}</div>
-    <progress max="{{ segundos }}" value="0" aria-label="Tiempo de espera"></progress>
-    <p data-tiempo-restante aria-hidden="true"></p>
+    {{ variantes(mensajes) }}
+    <progress max="100" value="0" aria-label="Progreso de la espera"></progress>
+    <p class="delta-temporal-tiempo" data-tiempo-restante aria-hidden="true"></p>
     <p class="sr-only" data-espera-lista role="status"></p>
 </div>
 {%- endmacro %}
 
-{% macro desafio(nombre, retos) -%}
-<div data-temporal-desafio>
-    {% for pregunta, opciones, correcta in retos %}
-    <template>
-        <legend>{{ pregunta }}</legend>
-        {% for opcion in opciones %}
-        <label><input type="radio" name="{{ nombre }}" required{% if loop.index0 == correcta %} data-respuesta{% endif %}> {{ opcion }}</label>
-        {% endfor %}
-    </template>
-    {% endfor %}
-    <fieldset data-temporal-campos disabled></fieldset>
-    <p class="delta-temporal-error" data-temporal-error role="alert" hidden>El sello salió torcido. Probá con otra respuesta.</p>
-</div>
+{% macro error_reto() -%}
+{{ variantes([
+    "Casi. «Casi» no tiene casilla en el formulario.",
+    "Eso tampoco le salió al becario. Probá otra vez.",
+    "No coincide. La fotocopia, por lo menos, quedó bien.",
+    "El sistema dice que no. Hoy está muy de sistema.",
+    "Quedó raro. Volvé a intentarlo, que nadie está mirando."
+], "data-temporal-error") }}
 {%- endmacro %}
 
 <dialog class="delta-dialogo delta-temporal" data-delta-temporal
@@ -44,94 +36,186 @@
         <section data-temporal-etapa>
             <h3 tabindex="-1">Anomalía temporal detectada</h3>
             {{ variantes([
-                "El calendario encontró un día que todavía no cruzó la meta.",
-                "El cronómetro marcó mañana. Un juez de pista pidió revisar la foto.",
-                "Una fecha intentó salir del carril antes del disparo de largada."
+                "¿Mañana? Pero si todavía estamos a " ~ (fecha_hoy|fecha) ~ ".",
+                "O te equivocaste de fecha o tenemos un problema bastante interesante.",
+                "Hola. ¿Sos vos o sos vos de mañana?",
+                "El futuro queda en el piso de arriba. Hoy no anda el ascensor.",
+                "Se abrió una grieta en el espacio-tiempo. O tocaste Siguiente."
             ]) }}
-            <p>Podés explorar la oficina ficticia. Tu parte queda abierto en su fecha original.</p>
+            <p>Esto es una simulación. Podés cerrarla cuando quieras. Tu borrador se queda acá.</p>
         </section>
 
         <section data-temporal-etapa hidden>
             <h3 tabindex="-1">Elegí una máquina del tiempo</h3>
+            {{ variantes([
+                "¿Vehículo propio? No cubrimos paradojas.",
+                "Elegí uno. La oficina se hace cargo del papeleo, ponele.",
+                "La mitad está en el taller. La otra mitad, en 1985.",
+                "Por favor, no traigas nada que todavía no se inventó.",
+                "Todos tienen seguro. Lo pagamos el año que viene."
+            ]) }}
             <fieldset data-temporal-campos disabled>
-                <legend>Vehículos homologados por la oficina imaginaria</legend>
-                <label><input type="radio" name="maquina" required> Cronómetro con marcha atrás</label>
-                <label><input type="radio" name="maquina"> Zapatillas con retorno al futuro</label>
-                <label><input type="radio" name="maquina"> Testigo de relevos a propulsión</label>
+                <legend>Medio de transporte</legend>
+                {% for nombre, respuesta in [
+                    ("DeLorean", "Bien. La nafta del futuro corre por tu cuenta."),
+                    ("Cabina telefónica azul", "Parece chica. Hacé de cuenta que no dijimos nada."),
+                    ("Agujero de gusano", "¿Ida y vuelta? Mejor dejá la vuelta abierta."),
+                    ("Otra línea temporal", "En esa capaz ya aprobaron tu solicitud."),
+                    ("Información clasificada", "Perfecto. El formulario también se va a hacer el misterioso.")
+                ] %}
+                <label class="delta-temporal-opcion"><input type="radio" name="maquina" required data-reaccion="{{ respuesta }}"> {{ nombre }}</label>
+                {% endfor %}
+                <p class="delta-temporal-reaccion" data-temporal-reaccion role="status" hidden></p>
             </fieldset>
         </section>
 
         <section data-temporal-etapa hidden>
             <h3 tabindex="-1">Consulta al entrenador del futuro</h3>
             {{ espera(5, [
-                "Enviamos la consulta en un testigo de relevos. Todavía va por la curva.",
-                "El entrenador del futuro dejó un mensaje: «Apenas llegue a mañana, contesto».",
-                "La oficina está buscando señal entre el jueves y el viernes."
+                "No contesta. Claro, le escribimos mañana.",
+                "Dice «ahora te llamo». No especificó el año.",
+                "Su teléfono está en modo avión. El avión está en 2042.",
+                "Le mandamos un audio. Dura más que esta espera.",
+                "La respuesta llegó ayer. Nadie la anotó."
             ]) }}
         </section>
 
         <section data-temporal-etapa hidden>
-            <h3 tabindex="-1">CAPTCHA simulado</h3>
-            {{ desafio("captcha", [
-                ("¿Con qué empieza una carrera en la pista?", ["Un formulario", "Una largada", "Un sello"], 1),
-                ("¿Qué se entrega en una carrera de relevos?", ["Un certificado", "Un silbato", "El testigo"], 2),
-                ("¿Qué cruzás al terminar la carrera?", ["La línea de meta", "La mesa de entradas", "La aduana del martes"], 0)
+            <h3 tabindex="-1">CAPTCHA de la oficina</h3>
+            {{ variantes([
+                "Si sos una IA, por favor, colaborá un poquito.",
+                "La impresora jura que eso se lee.",
+                "El sello de calidad es ilegible. El código debería verse.",
+                "No te preocupes. A nosotros también nos salió torcida la primera copia.",
+                "Es un CAPTCHA simulado. No sabe quién sos y tampoco le interesa."
             ]) }}
+            <div class="delta-reto" data-temporal-desafio="codigo">
+                <template data-reto-cuerpo>
+                    <legend>CAPTCHA simulado · Copiá las letras y los números</legend>
+                    <div class="delta-reto-lamina" data-reto-codigo></div>
+                    <details class="delta-reto-alternativa">
+                        <summary>Leer el código en texto</summary>
+                        <p data-reto-codigo-texto></p>
+                    </details>
+                    <label for="delta-codigo">Código de la fotocopia</label>
+                    <input type="text" id="delta-codigo" autocomplete="off" autocapitalize="characters" spellcheck="false">
+                </template>
+                <fieldset data-temporal-campos disabled></fieldset>
+                {{ error_reto() }}
+            </div>
         </section>
 
         <section data-temporal-etapa hidden>
-            <h3 tabindex="-1">Examen de calendario</h3>
-            {{ desafio("examen", [
-                ("¿Qué día viene después del domingo?", ["Sábado", "Lunes", "Miércoles"], 1),
-                ("Si faltan 5 segundos y pasan 2, ¿cuántos quedan?", ["2 segundos", "3 segundos", "7 segundos"], 1),
-                ("¿Cuántos días hay en dos semanas?", ["10 días", "12 días", "14 días"], 2)
+            <h3 tabindex="-1">Comprobación visual</h3>
+            {{ variantes([
+                "Marcá las formas que te pide la ficha. Es un trámite, no un examen.",
+                "El archivador mezcló todo. Qué sorpresa.",
+                "Pedimos fotos del futuro. Nos mandaron dibujitos.",
+                "La oficina compró un catálogo de símbolos. Había que amortizarlo.",
+                "Sí, hay otra comprobación. La anterior era de otro escritorio."
             ]) }}
+            <div class="delta-reto" data-temporal-desafio="cuadricula">
+                <template data-reto-cuerpo>
+                    <legend>Marcá todas las casillas con este símbolo</legend>
+                    <div class="delta-reto-muestra" data-reto-muestra></div>
+                    <div class="delta-reto-cuadricula" data-reto-cuadricula role="group" aria-label="Casillas de símbolos"></div>
+                </template>
+                <fieldset data-temporal-campos disabled></fieldset>
+                {{ error_reto() }}
+            </div>
         </section>
 
         <section data-temporal-etapa hidden>
             <h3 tabindex="-1">Revisión burocrática</h3>
             {{ espera(10, [
-                "El expediente está dando la vuelta de honor antes de volver a la mesa de entradas.",
-                "Estamos comprobando que cada sello esté en su carril.",
-                "El secretario se llevó el formulario a arbitraje de foto finish."
+                "Un momento, falta fotocopiar algo.",
+                "Falta la copia de la copia. La original no sirve.",
+                "El servidor se reinició en 1985.",
+                "Está firmado. Ahora falta alguien que firme la firma.",
+                "Lo tiene otra oficina. Estamos averiguando en qué siglo."
             ]) }}
         </section>
 
         <section data-temporal-etapa hidden>
             <h3 tabindex="-1">Declaración jurada temporal</h3>
-            <fieldset data-temporal-campos disabled>
-                <legend>Declaración de ficción reglamentaria</legend>
-                <label><input type="checkbox" required> Juro que no voy a cambiar el resultado de una carrera que todavía no empezó.</label>
-            </fieldset>
+            {{ variantes([
+                "En vez de firmar, encajá la pieza. Modernizamos el trámite.",
+                "La pieza va donde calza. Al fin, una regla razonable.",
+                "El sello se cayó del formulario. ¿Lo acomodás?",
+                "El papel se deformó un poco. Digamos que fue el espacio-tiempo.",
+                "Arrastrá la pieza. Las flechas también sirven, aunque en el manual no diga."
+            ]) }}
+            <div class="delta-reto" data-temporal-desafio="deslizante">
+                <template data-reto-cuerpo>
+                    <legend>Deslizá la pieza hasta el hueco</legend>
+                    <div class="delta-reto-lamina" data-reto-pieza></div>
+                    <label for="delta-deslizador">Posición de la pieza</label>
+                    <input type="range" id="delta-deslizador" min="1" max="6" step="1" value="1"
+                           aria-describedby="delta-puesto-objetivo">
+                    <p id="delta-puesto-objetivo" data-reto-objetivo></p>
+                    <p data-reto-posicion aria-hidden="true"></p>
+                </template>
+                <fieldset data-temporal-campos disabled></fieldset>
+                {{ error_reto() }}
+            </div>
         </section>
 
         <section data-temporal-etapa data-temporal-accion="Confirmar lo extraordinario" hidden>
             <h3 tabindex="-1">Confirmación extraordinaria</h3>
-            <p>¿Confirmás que querés solicitar la aprobación de una solicitud que todavía no existe?</p>
+            {{ variantes([
+                "Una casilla más. Prometer que es la última requiere otra casilla.",
+                "Antes alcanzaba con un sí. Después hubo una reunión.",
+                "Esto lo pidió el comité de simplificación.",
+                "Confirmá la confirmación. Sí, nosotros también lo leímos.",
+                "Marcá la casilla. Lo que pase después es culpa del formulario."
+            ]) }}
+            <div class="delta-reto" data-temporal-desafio="casilla">
+                <template data-reto-cuerpo>
+                    <legend>Confirmá que seguís acá</legend>
+                    <label class="delta-temporal-opcion"><input type="checkbox" data-reto-casilla> Sigo acá. En esta línea temporal.</label>
+                    <div data-reto-adicional hidden>
+                        <p>Bien. Ahora marcá el símbolo del comprobante.</p>
+                        <div class="delta-reto-muestra" data-reto-muestra></div>
+                        <div class="delta-reto-cuadricula" data-reto-cuadricula role="group" aria-label="Comprobación de la casilla"></div>
+                    </div>
+                </template>
+                <fieldset data-temporal-campos disabled></fieldset>
+                {{ error_reto() }}
+            </div>
         </section>
 
         <section data-temporal-etapa hidden>
             <h3 tabindex="-1">Autorización definitiva</h3>
             {{ espera(15, [
-                "El comité está esperando el último relevo del calendario.",
-                "El sello está en cámara lenta. Alguien puso el cronómetro en modo maratón.",
-                "Tenemos tres jueces de pista y un calendario. Falta que coincidan los cuatro."
+                "Buscando una línea temporal en la que esto esté permitido.",
+                "El comité se reunió. Nadie trajo la llave.",
+                "Ya casi. Esta vez es en serio.",
+                "El sello dice «mañana». Con eso les alcanzó para abrir un debate.",
+                "La persona que autoriza está autorizando a la persona que autoriza."
             ]) }}
         </section>
 
         <section data-temporal-etapa hidden>
-            <h3 tabindex="-1">Certificado ficticio de viajero temporal</h3>
-            <p class="delta-temporal-sello">Rechazado</p>
-            {{ variantes([
-                "Motivo: mañana no presentó su documento de identidad.",
-                "Motivo: el futuro todavía no retiró su número de carril.",
-                "Motivo: el calendario llegó fuera de horario a su propia cita."
-            ]) }}
-            <p>La fecha futura sigue inhabilitada. Tu borrador queda en su carril.</p>
+            <div class="delta-temporal-certificado">
+                <p class="delta-certificado-membrete">Mesa de entradas · Archivo de imposibles</p>
+                <h3 tabindex="-1">Certificado ficticio de viajero temporal</h3>
+                <p class="delta-temporal-sello">Rechazado</p>
+                {{ variantes([
+                    "Aprobado en otra línea temporal. En esta, no.",
+                    "Gracias por perder tu tiempo con nosotros.",
+                    "El entrenador del futuro dijo que no.",
+                    "Volvé mañana. Literalmente.",
+                    "Bueno, parece que no.",
+                    "El sistema aprobó la fotocopia. El viaje, no."
+                ]) }}
+                <p>La fecha futura sigue inhabilitada. Tu borrador quedó como estaba.</p>
+            </div>
         </section>
 
         <template data-temporal-textos data-continuar="Continuar" data-cerrar="Volver al parte"
-                  data-lista="La espera terminó. Podés continuar." data-restante="{segundos} s restantes"></template>
+                  data-lista="La espera terminó. Podés continuar."
+                  data-restante="{porcentaje} % · {segundos} s restantes"
+                  data-pausa="Se quedó en 99 %. Clásico."></template>
         <div class="delta-dialogo-acciones">
             <button class="btn" type="button" data-temporal-salir>Abandonar</button>
             <button class="btn btn-primario" type="submit" data-temporal-avanzar>Continuar</button>

@@ -9,7 +9,7 @@ async (page, datos) => {
   };
   const login = async tab => {
     await tab.goto(datos.origen + "/auth/login");
-    await tab.locator("input[name=identificador]").fill("atleta_ux03");
+    await tab.locator("input[name=identificador]").fill("atleta_ux04");
     await tab.locator("input[name=password]").fill(datos.clave);
     await tab.getByRole("button", {name: "Entrar"}).click();
   };
@@ -35,6 +35,7 @@ async (page, datos) => {
   }).waitFor();
   await page.keyboard.press("Escape");
   await confirmarDomingo.waitFor({state: "hidden"});
+  await page.waitForFunction(() => document.activeElement.id === "entreno_hoy_si");
   comprobar(await page.locator('input[name="entreno_hoy"]:checked').count() === 0,
     "Escape no restauró la respuesta dominical vacía.");
 
@@ -44,13 +45,17 @@ async (page, datos) => {
     if (new URL(request.url()).pathname === "/parte") solicitudesParte.push(request.method());
   });
 
-  await siguiente.focus();
-  await page.keyboard.press("Enter");
+  await siguiente.press("Enter");
+  await temporal.waitFor({timeout: 5000});
   await nombreEtapa("Anomalía temporal detectada");
+  const variantes = await temporal.locator("[data-temporal-etapa]").evaluateAll(etapas =>
+    etapas.map(etapa => etapa.querySelectorAll("[data-temporal-variantes] > template").length));
+  comprobar(variantes.length === 10 && variantes.every(total => total >= 5), "Alguna etapa tiene menos de cinco mensajes.");
   const primerMensaje = await etapaActiva.locator("[data-temporal-variantes] p").textContent();
   await continuar.click();
   await nombreEtapa("Elegí una máquina del tiempo");
-  await etapaActiva.getByRole("radio", {name: "Cronómetro con marcha atrás"}).check();
+  await etapaActiva.getByRole("radio", {name: "DeLorean", exact: true}).check();
+  await etapaActiva.getByRole("status").filter({hasText: "nafta del futuro"}).waitFor();
   await continuar.click();
   await nombreEtapa("Consulta al entrenador del futuro");
   comprobar(await continuar.isDisabled(), "Se puede saltar la consulta ficticia.");
@@ -59,6 +64,8 @@ async (page, datos) => {
   comprobar(await siguiente.evaluate(el => el === document.activeElement), "No se devolvió el foco a Siguiente.");
 
   await fecha.fill(futuro);
+  if (!(await temporal.isVisible())) await fecha.press("Tab");
+  await temporal.waitFor({timeout: 5000});
   await nombreEtapa("Anomalía temporal detectada");
   comprobar(await etapaActiva.locator("[data-temporal-variantes] p").textContent() !== primerMensaje,
     "La advertencia no varió respecto al intento anterior.");
@@ -66,64 +73,146 @@ async (page, datos) => {
   await continuar.click();
   await nombreEtapa("Elegí una máquina del tiempo");
   comprobar(await etapaActiva.locator("input:checked").count() === 0, "Se retuvo una selección ficticia.");
-  await etapaActiva.getByRole("radio", {name: "Testigo de relevos a propulsión"}).check();
+  comprobar(await etapaActiva.getByRole("radio").count() === 5, "Falta un transporte.");
+  await etapaActiva.getByRole("radio", {name: "Cabina telefónica azul"}).check();
+  await etapaActiva.getByRole("status").filter({hasText: "Parece chica"}).waitFor();
+  await etapaActiva.getByRole("radio", {name: "Información clasificada"}).check();
+  await etapaActiva.getByRole("status").filter({hasText: "misterioso"}).waitFor();
 
-  const espera = async (titulo, segundos, reducir) => {
-    await page.emulateMedia({reducedMotion: reducir ? "reduce" : "no-preference"});
+  const captura = async nombre => {
+    if (datos.capDir) await page.screenshot({path: datos.capDir + "/atl-ux-04-" + nombre + ".png", animations: "disabled"});
+  };
+  const espera = async (titulo, segundos) => {
     const inicio = Date.now();
     await continuar.click();
     await nombreEtapa(titulo);
     comprobar(await continuar.isDisabled(), "La espera comenzó habilitada: " + titulo);
-    const barra = etapaActiva.getByRole("progressbar", {name: "Tiempo de espera"});
-    comprobar(await barra.getAttribute("max") === String(segundos), "Duración incorrecta: " + titulo);
-    if (reducir) {
-      comprobar(await etapaActiva.locator(".delta-temporal-pista svg").evaluate(el =>
-        getComputedStyle(el).animationName === "none"), "La pista ignora el movimiento reducido.");
-    } else {
-      comprobar(await etapaActiva.locator(".delta-temporal-pista svg").evaluate(el =>
-        getComputedStyle(el).animationName === "delta-en-pista"), "Falta la animación de pista.");
-    }
-    if (datos.capDir && segundos === 10) {
-      await page.screenshot({path: datos.capDir + "/atl-ux-03-espera-390.png", animations: "disabled"});
+    const panel = etapaActiva.locator("[data-temporal-espera]");
+    comprobar(await panel.getAttribute("data-temporal-espera") === String(segundos), "Duración incorrecta: " + titulo);
+    const barra = etapaActiva.getByRole("progressbar", {name: "Progreso de la espera"});
+    const mensajes = panel.locator("[data-temporal-variantes] p");
+    const primero = await mensajes.textContent();
+    await page.waitForFunction(anterior =>
+      document.querySelector("[data-temporal-etapa]:not([hidden]) [data-temporal-variantes] p").textContent !== anterior,
+    primero);
+    comprobar(await continuar.isDisabled(), "Cambiar el mensaje saltó la espera: " + titulo);
+    if (segundos === 15) {
+      await panel.getByText("Se quedó en 99 %. Clásico.", {exact: true}).waitFor();
+      comprobar((await barra.getAttribute("value")) === "99" && await continuar.isDisabled(),
+        "La pausa al 99 % no retuvo el avance.");
+      await captura("pausa-99");
     }
     await page.waitForFunction(() => !document.querySelector("[data-temporal-avanzar]").disabled);
-    comprobar(Date.now() - inicio >= segundos * 1000, "La espera se habilitó demasiado pronto: " + titulo);
+    const duracion = Date.now() - inicio;
+    comprobar(duracion >= segundos * 1000 && duracion < segundos * 1000 + 1250,
+      "La espera cambió de duración: " + titulo + " (" + duracion + " ms).");
+    comprobar(await barra.getAttribute("value") === "100", "La espera no terminó al 100 %.");
   };
 
-  await espera("Consulta al entrenador del futuro", 5, true);
+  const alternarSimbolos = async () => {
+    const muestra = (await etapaActiva.locator("[data-reto-muestra]").textContent()).trim();
+    const coincidencias = etapaActiva.getByRole("button", {name: new RegExp(": " + muestra + "$")});
+    for (const boton of await coincidencias.all()) {
+      await boton.focus();
+      await page.keyboard.press("Space");
+      comprobar(await boton.getAttribute("aria-pressed") === "true", "No se alternó la casilla por teclado.");
+    }
+    return coincidencias;
+  };
+
+  await espera("Consulta al entrenador del futuro", 5);
   await continuar.click();
-  await nombreEtapa("CAPTCHA simulado");
-  const captcha = await etapaActiva.locator("legend").textContent();
-  await etapaActiva.locator("input:not([data-respuesta])").first().check();
+  await nombreEtapa("CAPTCHA de la oficina");
+  comprobar(await etapaActiva.locator("[data-reto-codigo] svg text").count() === 5, "El código no se dibujó en SVG.");
+  await captura("codigo-390");
+  const entrada = etapaActiva.getByRole("textbox", {name: "Código de la fotocopia"});
+  await entrada.fill("???");
+  await continuar.click();
+  const error = etapaActiva.getByRole("alert");
+  await error.waitFor();
+  const primerError = await error.textContent();
+  await continuar.click();
+  comprobar(await error.textContent() !== primerError, "El mensaje de error no varió.");
+  await etapaActiva.getByText("Leer el código en texto").focus();
+  await page.keyboard.press("Enter");
+  const codigo = (await etapaActiva.locator("[data-reto-codigo-texto]").textContent()).replaceAll(", ", " ");
+  comprobar(/^(?:[A-Z2-9] ){4}[A-Z2-9]$/.test(codigo) && /[A-Z]/.test(codigo) && /[2-9]/.test(codigo),
+    "La alternativa no contiene letras y números legibles.");
+  await entrada.fill(codigo.toLowerCase());
+  await continuar.click();
+
+  await nombreEtapa("Comprobación visual");
+  await page.setViewportSize({width: 320, height: 640});
+  const fichas = etapaActiva.getByRole("button", {name: /^Casilla /});
+  comprobar(await fichas.count() === 6 && await fichas.locator("svg").count() === 6, "La cuadrícula no tiene seis dibujos.");
+  await captura("cuadricula-320");
   await continuar.click();
   await etapaActiva.getByRole("alert").waitFor();
-  await etapaActiva.locator("[data-respuesta]").check();
-  await continuar.click();
-  await nombreEtapa("Examen de calendario");
-  const examen = await etapaActiva.locator("legend").textContent();
-  await etapaActiva.locator("[data-respuesta]").check();
+  comprobar(await (await alternarSimbolos()).count() === 2, "La cuadrícula no tiene dos coincidencias.");
 
-  await espera("Revisión burocrática", 10, false);
+  await page.setViewportSize({width: 390, height: 844});
+  await espera("Revisión burocrática", 10);
   await continuar.click();
   await nombreEtapa("Declaración jurada temporal");
   await continuar.click();
-  await nombreEtapa("Declaración jurada temporal");
-  await etapaActiva.getByRole("checkbox").check();
+  await etapaActiva.getByRole("alert").waitFor();
+  await captura("deslizante-390");
+  const objetivo = Number((await etapaActiva.locator("[data-reto-objetivo]").textContent()).match(/puesto ([2-6])/)[1]);
+  const deslizador = etapaActiva.getByRole("slider", {name: "Posición de la pieza"});
+  await deslizador.focus();
+  for (let paso = 1; paso < objetivo; paso++) await page.keyboard.press("ArrowRight");
+  comprobar(await deslizador.getAttribute("aria-valuetext") === "Puesto " + objetivo + " de 6", "El deslizador no informa su posición.");
+
   await continuar.click();
   await nombreEtapa("Confirmación extraordinaria");
   comprobar(await continuar.textContent() === "Confirmar lo extraordinario", "Falta la acción de confirmación explícita.");
+  const adicional = etapaActiva.locator("[data-reto-adicional]");
+  comprobar(!(await adicional.isVisible()), "La comprobación se anticipó a la casilla.");
+  const casilla = etapaActiva.getByRole("checkbox");
+  await casilla.focus();
+  await page.keyboard.press("Space");
+  await adicional.waitFor();
+  await continuar.click();
+  await etapaActiva.getByRole("alert").waitFor();
+  await alternarSimbolos();
+  await page.setViewportSize({width: 320, height: 640});
+  comprobar(await temporal.getByRole("button", {name: "Abandonar"}).evaluate(el =>
+    el.getBoundingClientRect().bottom <= innerHeight), "La salida no queda a la vista con el reto abierto.");
+  await adicional.getByRole("button").last().scrollIntoViewIfNeeded();
+  comprobar(await temporal.evaluate(el => {
+    const pie = el.querySelector(".delta-dialogo-acciones").getBoundingClientRect().top;
+    return Array.from(el.querySelectorAll("[data-reto-adicional] button")).every(boton =>
+      boton.getBoundingClientRect().bottom <= pie);
+  }), "Los botones del pie tapan la última comprobación.");
+  await captura("casilla-320");
+  await casilla.uncheck();
+  comprobar(!(await adicional.isVisible()), "Desmarcar no ocultó la comprobación.");
+  await casilla.check();
+  comprobar(await adicional.locator('[aria-pressed="true"]').count() === 0, "Se conservó una comprobación desmarcada.");
+  await alternarSimbolos();
+  await page.setViewportSize({width: 390, height: 844});
 
-  await espera("Autorización definitiva", 15, false);
+  await espera("Autorización definitiva", 15);
   await continuar.click();
   await nombreEtapa("Certificado ficticio de viajero temporal");
-  await etapaActiva.getByText("Rechazado", {exact: true}).waitFor();
+  const sello = etapaActiva.getByText("Rechazado", {exact: true});
+  await sello.waitFor();
+  const resolucion = await etapaActiva.locator("[data-temporal-variantes] p").textContent();
+  comprobar(await sello.evaluate(el => getComputedStyle(el).animationName === "delta-sellar"), "Falta la animación del sello.");
+  await page.emulateMedia({reducedMotion: "reduce"});
+  comprobar(await sello.evaluate(el => getComputedStyle(el).animationName === "none"), "El sello ignora el movimiento reducido.");
   comprobar(await temporal.locator("[data-temporal-progreso]").getAttribute("value") === "10", "El progreso no llegó al final.");
   for (const ancho of [320, 390, 1440]) {
     await page.setViewportSize({width: ancho, height: ancho === 1440 ? 900 : 780});
-    comprobar(await temporal.evaluate(el => el.scrollWidth <= el.clientWidth &&
-      el.getBoundingClientRect().width < innerWidth), "Desborde del protocolo a " + ancho + " px.");
+    const medidas = await temporal.evaluate(el => {
+      const etapa = el.querySelector("[data-temporal-etapa]:not([hidden])");
+      const {left, right} = el.getBoundingClientRect();
+      return {left, right, viewport: innerWidth, ancho: etapa.clientWidth, contenido: etapa.scrollWidth};
+    });
+    comprobar(medidas.left >= 0 && medidas.right <= medidas.viewport && medidas.contenido <= medidas.ancho + 1,
+      "Desborde horizontal del protocolo: " + JSON.stringify(medidas));
     if (datos.capDir && ancho !== 320) {
-      await page.screenshot({path: datos.capDir + "/atl-ux-03-certificado-" + ancho + ".png", animations: "disabled"});
+      await page.screenshot({path: datos.capDir + "/atl-ux-04-certificado-" + ancho + ".png", animations: "disabled"});
     }
   }
   await temporal.getByRole("button", {name: "Volver al parte"}).click();
@@ -135,17 +224,10 @@ async (page, datos) => {
     "La simulación navegó o pidió guardar el parte.");
 
   await siguiente.click();
-  await continuar.click();
-  await etapaActiva.getByRole("radio").first().check();
-  await continuar.click();
-  await page.waitForFunction(() => !document.querySelector("[data-temporal-avanzar]").disabled);
-  await continuar.click();
-  await nombreEtapa("CAPTCHA simulado");
-  comprobar(await etapaActiva.locator("legend").textContent() !== captcha, "Se repitió el CAPTCHA.");
-  await etapaActiva.locator("[data-respuesta]").check();
-  await continuar.click();
-  await nombreEtapa("Examen de calendario");
-  comprobar(await etapaActiva.locator("legend").textContent() !== examen, "Se repitió la pregunta.");
+  const nuevoCertificado = temporal.locator("[data-temporal-etapa]").last().locator("[data-temporal-variantes] p");
+  comprobar(await nuevoCertificado.textContent() !== resolucion, "La resolución final no cambió en el nuevo intento.");
+  const reiniciado = temporal.locator('[data-temporal-desafio="codigo"] input');
+  comprobar(await reiniciado.inputValue() === "", "Se retuvo el código del intento previo.");
   await page.keyboard.press("Escape");
   await temporal.waitFor({state: "hidden"});
 

@@ -92,5 +92,5 @@
 {% endblock %}
 
 {% block extra_scripts %}
-{% if contexto_formulario %}<script src="{{ static('js/delta-temporal.js') }}"></script>{% endif %}
+{% if contexto_formulario %}<script type="module" src="{{ static('js/delta-temporal.js') }}"></script>{% endif %}
 {% endblock %}
