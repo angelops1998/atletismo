@@ -1,0 +1,50 @@
+{% from "_iconos.html" import icono %}
+
+{% macro aviso_delta(tipo, fecha=none, animado=true) -%}
+<div class="delta-aviso{% if animado %} delta-aviso-animado{% endif %}"{% if animado %} role="status"{% endif %}>
+    <span class="delta-aviso-icono" aria-hidden="true">{{ icono('check') }}</span>
+    <p>
+        {% if tipo == 'parte' %}Parte del {{ fecha|fecha }} guardado.
+        {% elif tipo == 'semana' %}Semana del {{ fecha|fecha(false) }} completa. Todos tus días cuentan, incluido el descanso.
+        {% elif tipo == 'asistencia' %}La lista quedó guardada.
+        {% elif tipo == 'asistencia_completa' %}La lista quedó guardada. Completaste la asistencia de este grupo.
+        {% elif tipo == 'record' %}Marca guardada. ¡Nuevo récord personal!
+        {% endif %}
+    </p>
+</div>
+{%- endmacro %}
+
+{% macro domingo(fecha, es_hoy) -%}
+<dialog class="delta-dialogo" data-delta-domingo aria-labelledby="delta-pregunta" aria-describedby="delta-paso">
+    <form method="dialog">
+        <p class="delta-dialogo-paso" id="delta-paso">
+            Confirmación <span data-delta-paso>1</span> de 2
+        </p>
+        <h2 id="delta-pregunta" data-delta-pregunta aria-live="polite">
+            {%- if es_hoy -%}¿Estás seguro de que entrenaste hoy?
+            {%- else -%}¿Estás seguro de que entrenaste el {{ fecha|fecha }}?
+            {%- endif -%}
+        </h2>
+        <template data-delta-pregunta-final>¿¡Un domingooo!? ¿Estás seguro de que entrenaste el {{ fecha|fecha }}? ¿Por la tarde y todo?</template>
+        <div class="delta-dialogo-acciones">
+            <button class="btn" value="cancelar" autofocus>Cancelar</button>
+            <button class="btn btn-primario" value="confirmar" data-delta-confirmar>Continuar</button>
+        </div>
+        <template data-delta-confirmar-final>Sí, entrené</template>
+    </form>
+</dialog>
+{%- endmacro %}
+
+{% macro carga_previa() -%}
+<div class="delta-carga" data-delta-carga hidden>
+    <strong id="delta-carga-titulo">Carga diaria estimada</strong>
+    <p><output for="rpe_diario_1 rpe_diario_2 rpe_diario_3 rpe_diario_4 rpe_diario_5 rpe_diario_6 rpe_diario_7 rpe_diario_8 rpe_diario_9 rpe_diario_10 duracion_total_min"
+               data-delta-carga-valor aria-labelledby="delta-carga-titulo"></output></p>
+    <template data-delta-carga-espera>Ingresá el RPE y la duración para ver la estimación.</template>
+    <template data-delta-carga-formula>{rpe} RPE × {minutos} min = {carga} UA</template>
+</div>
+{%- endmacro %}
+
+{% macro record_personal() -%}
+<span class="delta-marca-personal">Récord personal</span>
+{%- endmacro %}

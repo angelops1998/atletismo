@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_delta.html" import aviso_delta, domingo %}
 {% block title %}Mi parte diario — {{ club.club_nombre }}{% endblock %}
 
 {% macro enlace_fecha(texto, dia) -%}
@@ -23,8 +24,9 @@
 <div class="aviso aviso-error aviso-separado" role="alert">{{ error_fecha }}</div>
 {% endif %}
 {% if guardado %}
-<div class="aviso aviso-info aviso-separado" role="status">Parte del {{ guardado|fecha }} guardado.</div>
+{{ aviso_delta('parte', guardado) }}
 {% endif %}
+{% if semana_completa %}{{ aviso_delta('semana', semana_completa, animado=guardado and guardado >= semana_completa and (guardado - semana_completa).days < 7) }}{% endif %}
 {% if errores %}
 <div class="aviso aviso-error aviso-separado" role="alert">
     <strong>Corregí los errores antes de guardar:</strong>
@@ -76,4 +78,7 @@
 {% include "atleta/_parte_resumen.html" %}
 {% endif %}
 {% block formulario %}{% endblock %}
+{% if contexto_formulario and fecha.weekday() == 6 %}
+{{ domingo(fecha, fecha == fecha_hoy) }}
+{% endif %}
 {% endblock %}

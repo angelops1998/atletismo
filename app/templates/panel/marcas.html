@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_delta.html" import aviso_delta %}
 {% from "_iconos.html" import icono %}
 {% from "_componentes.html" import kpi, indicador, tabla_responsiva, estado_vacio %}
 {% block title %}Marcas — {{ club.club_nombre }}{% endblock %}
@@ -13,6 +14,7 @@
 {% endblock %}
 
 {% block contenido %}
+{% if record_guardado %}{{ aviso_delta('record') }}{% endif %}
 {% if error == 'valor' %}
 <div class="aviso aviso-error aviso-separado">
     La marca no se entendió. Escribila como 12.34, como 4:32.10 en las pruebas largas

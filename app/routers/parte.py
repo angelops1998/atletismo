@@ -5,7 +5,7 @@ import re
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..auth import get_current_user
@@ -17,7 +17,7 @@ from ..services.parte_diaria_tokens import (
     verify_conflict_review_token, verify_daily_form_token,
 )
 from ..templates_config import templates
-from ..tiempo import hoy
+from ..tiempo import hoy, lunes_de
 from ..services.fechas_registro import estado_fecha
 
 router = APIRouter(prefix="/parte", tags=["parte"])
@@ -365,6 +365,17 @@ def _calendario(db, user, fecha, fecha_hoy):
     }
 
 
+def _semana_completa(db: Session, user, fecha: date, fecha_hoy: date) -> date | None:
+    lunes = lunes_de(fecha)
+    if (fecha_hoy - lunes).days < 6 or (user.fecha_alta and lunes < user.fecha_alta):
+        return None
+    domingo = lunes + timedelta(days=6)
+    registrados = db.scalar(select(func.count(ParteDiaria.id)).where(
+        ParteDiaria.atleta_id == user.id, ParteDiaria.fecha.between(lunes, domingo),
+    ))
+    return lunes if registrados == 7 else None
+
+
 def _destino_guardado(db, user, fecha, form):
     minimo = user.fecha_alta or date.min
     if form.get("accion") == "continuar" and fecha > minimo:
@@ -398,7 +409,7 @@ def _base_context(db, user, fecha, fecha_hoy, contexto_formulario, *,
 
 def _render_form(request, user, db, *, fecha, fecha_hoy, contexto_formulario,
                  parte=None, form=None, errors=None, message=None, conflict=False,
-                 edit_state_token=None, discard_token=None, status_code=200, guardado=False):
+                 edit_state_token=None, discard_token=None, status_code=200, guardado=None, semana_completa=None):
     # Use submitted form data for sessions/delete_ids on validation/conflict errors
     # to preserve user input; fall back to persisted parte data otherwise.
     # Multi-value retrieval preserves repeated form fields without discarding
@@ -429,12 +440,13 @@ def _render_form(request, user, db, *, fecha, fecha_hoy, contexto_formulario,
         "sessions_form": sessions_form,
         "delete_form": delete_form,
         "guardado": guardado,
+        "semana_completa": semana_completa,
     }, status_code=status_code)
 
 
 def _render_mclean(request, user, db, *, fecha, fecha_hoy, contexto_formulario, parte=None,
                    form=None, errors=None, message=None, conflict=False, edit_state_token=None,
-                   discard_token=None, review_token=None, status_code=200, guardado=False):
+                   discard_token=None, review_token=None, status_code=200, guardado=None, semana_completa=None):
     zonas_seleccionadas = (
         _parse_zonas_form(form) if form is not None
         else (list(parte.molestia_zona) if parte and parte.molestia_zona else [])
@@ -449,6 +461,7 @@ def _render_mclean(request, user, db, *, fecha, fecha_hoy, contexto_formulario, 
         "zonas_seleccionadas": zonas_seleccionadas,
         "review_token": review_token,
         "guardado": guardado,
+        "semana_completa": semana_completa,
     }, status_code=status_code)
 
 
@@ -524,9 +537,11 @@ async def formulario(request: Request, db: Session = Depends(get_db)):
             and db.scalar(select(ParteDiaria.id).where(
                 ParteDiaria.atleta_id == user.id, ParteDiaria.fecha == fecha_guardada)) is not None):
         fecha_guardada = None
+    guardado = fecha_guardada or (target_date if parte and request.query_params.get("ok") == "1" else None)
+    semana = _semana_completa(db, user, guardado or target_date, fecha_hoy)
     return render(request, user, db, fecha=target_date, fecha_hoy=fecha_hoy, contexto_formulario=contexto,
                   parte=parte, edit_state_token=edit_token, discard_token=discard_token,
-                  guardado=fecha_guardada or (target_date if parte and request.query_params.get("ok") == "1" else None))
+                  guardado=guardado, semana_completa=semana)
 
 
 @router.post("", response_class=HTMLResponse)

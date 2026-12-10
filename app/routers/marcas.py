@@ -1,6 +1,7 @@
 """Marcas: los resultados de cada atleta en cada prueba."""
 from datetime import date
 from decimal import Decimal, InvalidOperation
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from fastapi import APIRouter, Depends, Request, Form, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.orm import Session
@@ -10,7 +11,7 @@ from ..database import get_db
 from ..auth import get_current_profesor
 from ..models.user import User
 from ..models.marca import Marca
-from ..services import pruebas
+from ..services import pruebas, resumen_marcas
 from ..services.fechas_registro import entero_consulta
 from ..tiempo import hoy
 from ..urls import ruta_interna
@@ -53,6 +54,21 @@ def _valor(texto: str, clave: str) -> Decimal | None:
         return Decimal(texto)
     except (InvalidOperation, ValueError):
         return None
+
+
+def _record_guardado(db: Session, valor):
+    if not valor:
+        return False
+    try:
+        marca_id = entero_consulta(valor, "marca")
+    except ValueError:
+        return False
+    marca = db.get(Marca, marca_id)
+    if marca is None:
+        return False
+    intentos = (db.query(Marca).filter(Marca.atleta_id == marca.atleta_id, Marca.prueba == marca.prueba)
+                .order_by(Marca.fecha, Marca.id))
+    return marca.id in resumen_marcas.records_personales(intentos)
 
 
 @router.get("", response_class=HTMLResponse)
@@ -124,6 +140,7 @@ async def lista(request: Request, db: Session = Depends(get_db)):
                      .order_by(User.full_name, User.username).all(),
         "hoy": hoy(),
         "error": request.query_params.get("error"),
+        "record_guardado": _record_guardado(db, request.query_params.get("marca_guardada")),
     })
 
 
@@ -166,15 +183,23 @@ async def registrar(
         if abs(aire) > VIENTO_MAXIMO:
             return RedirectResponse(url="/marcas?error=viento", status_code=302)
 
-    db.add(Marca(
+    marca = Marca(
         atleta_id=atleta_id, prueba=prueba, fecha=cuando, valor=numero,
         viento=aire, es_competencia=es_competencia == "si",
         competencia=competencia.strip()[:120] or None,
         lugar=lugar.strip()[:120] or None,
         nota=nota.strip()[:200] or None,
-    ))
+    )
+    db.add(marca)
+    db.flush()
+    marca_id = marca.id
     db.commit()
     destino = ruta_interna(volver, "/marcas")
+    partes_url = urlsplit(destino)
+    if partes_url.path == "/marcas":
+        filtros = [(k, v) for k, v in parse_qsl(partes_url.query, keep_blank_values=True) if k != "marca_guardada"]
+        filtros.append(("marca_guardada", marca_id))
+        destino = urlunsplit(partes_url._replace(query=urlencode(filtros)))
     return RedirectResponse(url=destino, status_code=302)
 
 

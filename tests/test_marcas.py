@@ -130,3 +130,26 @@ class TestComoSeEscribeLaMarca:
     @pytest.mark.parametrize("texto", ["", "abc", "1:2:3:4", "4:"])
     def test_lo_que_no_se_entiende_da_none(self, texto):
         assert _valor(texto, "1500m") is None
+
+
+
+@pytest.mark.parametrize(("prueba", "inicial", "mejora"), [("100m", "12.4", "12.1"), ("largo", "4.9", "5.1")])
+def test_celebra_mejora_personal_y_no_el_empate(client, db, prueba, inicial, mejora):
+    profe = crear_usuario(db, username="profe", role="profesor")
+    atleta = crear_usuario(db)
+    entrar(client, profe)
+
+    def registrar(dia, valor):
+        return client.post("/marcas", data={
+            "csrf_token": con_csrf(client, "/marcas"), "atleta_id": atleta.id,
+            "fecha": dia, "prueba": prueba, "valor": valor, "volver": f"/marcas?prueba={prueba}",
+        })
+
+    assert "¡Nuevo récord personal!" not in registrar("2026-01-01", inicial).text
+    logrado = registrar("2026-01-02", mejora)
+    assert logrado.url.params["prueba"] == prueba
+    assert "¡Nuevo récord personal!" in logrado.text
+    assert "¡Nuevo récord personal!" not in registrar("2026-01-03", mejora).text
+
+    entrar(client, atleta)
+    assert client.get("/mis-datos").text.count('class="delta-marca-personal"') == 1

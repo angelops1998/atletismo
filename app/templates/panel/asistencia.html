@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_iconos.html" import icono %}
+{% from "_delta.html" import aviso_delta %}
 {% from "_componentes.html" import kpi, indicador, estado_vacio %}
 {% block title %}Asistencia — {{ club.club_nombre }}{% endblock %}
 
@@ -14,7 +15,8 @@
 
 {% block contenido %}
 {% if guardado %}
-<div class="aviso aviso-ok aviso-separado" role="status">La lista quedó guardada.</div>
+{% set completa = (resumen_dia.presente + resumen_dia.ausente + resumen_dia.justificado) > 0 and resumen_dia.sin_marcar == 0 and not fecha_futura %}
+{{ aviso_delta('asistencia_completa' if completa else 'asistencia') }}
 {% endif %}
 
 {% set sufijo = ('&' ~ solo_filtros) if solo_filtros else '' %}

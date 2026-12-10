@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_delta.html" import record_personal %}
 {% from "_iconos.html" import icono %}
 {% from "_componentes.html" import tarjeta, kpi, indicador, tabla_responsiva, estado_vacio %}
 {% from "_graficos.html" import linea %}
@@ -91,7 +92,7 @@
             <tbody>
             {% for m in r.marcas|reverse %}
             <tr>
-                <td>{{ m.fecha|fecha_corta }}</td>
+                <td>{{ m.fecha|fecha_corta }}{% if m.id in r.records_personales %} {{ record_personal() }}{% endif %}</td>
                 <td class="mono-num"><strong>{{ pruebas.formatear(m.prueba, m.valor) }}</strong></td>
                 <td class="tenue">{{ m.competencia or m.lugar or 'Entrenamiento' }}</td>
             </tr>

@@ -111,3 +111,16 @@ class TestPantalla:
         entrar(client, profe)
         cuerpo = client.get("/asistencia").text
         assert "Atleta Uno" in cuerpo and "Atleta Dos" in cuerpo
+
+
+
+def test_confirma_al_completar_asistencia_del_grupo(client, db):
+    profe = crear_usuario(db, username="profe", role="profesor")
+    uno = crear_usuario(db, username="uno")
+    otro = crear_usuario(db, username="otro")
+    entrar(client, profe)
+
+    parcial = tomar_lista(client, **{f"estado_{uno.id}": "presente"})
+    assert "Completaste la asistencia" not in client.get(parcial.headers["location"]).text
+    completa = tomar_lista(client, **{f"estado_{otro.id}": "justificado"})
+    assert "Completaste la asistencia de este grupo" in client.get(completa.headers["location"]).text

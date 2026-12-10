@@ -1,15 +1,20 @@
 {% extends "base.html" %}
 {% from "_iconos.html" import icono %}
-{% block title %}No encontrado — {{ club.club_nombre }}{% endblock %}
+{% block title %}Te saliste del carril — {{ club.club_nombre }}{% endblock %}
 {% block cuerpo %}
-<div class="login-pantalla">
-    <div class="login-caja" style="text-align:center">
+<main id="contenido-principal" tabindex="-1" class="login-pantalla delta-404">
+    <div class="login-caja">
         <div class="login-marca">
-            <div class="escudo">{{ icono('corredor') }}</div>
-            <h1>No está acá</h1>
-            <p>Esta página no existe o se movió de lugar.</p>
+            <div class="escudo" aria-hidden="true">{{ icono('corredor') }}</div>
+            <p class="delta-404-codigo">404</p>
+            <h1>Te saliste del carril</h1>
+            <p>Esta página no está en la pista. Podés volver al inicio.</p>
         </div>
         <a href="/" class="btn btn-primario btn-bloque">Volver al inicio</a>
+        <details class="delta-carril">
+            <summary>Explorar la pista</summary>
+            <p>Encontraste el carril secreto de Delta. Acá también vale descansar.</p>
+        </details>
     </div>
-</div>
+</main>
 {% endblock %}

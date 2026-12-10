@@ -354,3 +354,23 @@ def test_guardar_y_continuar_salta_registros_y_conserva_errores(client, db):
     assert "Resumen del parte registrado" in completado.text
     assert "360 UA" in completado.text
     assert db.scalars(select(ParteDiaria.fecha).order_by(ParteDiaria.fecha)).all() == [alta, ayer, hoy]
+
+
+
+def test_celebra_la_semana_solo_cuando_incluye_los_siete_partes(client, db):
+    hoy = tiempo.hoy()
+    lunes = tiempo.lunes_de(hoy) - timedelta(days=7)
+    atleta = crear_usuario(db, fecha_alta=lunes)
+    entrar(client, atleta)
+    domingo = lunes + timedelta(days=6)
+    dias = [lunes + timedelta(days=d) for d in range(7)]
+    for dia in dias[:-1]:
+        assert client.post("/parte", data=data(client, fecha=dia, entreno_hoy="no")).status_code == 200
+
+    assert client.get(f"/parte?fecha={domingo}").context["semana_completa"] is None
+    guardado = client.post("/parte", data=data(client, fecha=domingo, entreno_hoy="no"))
+    assert guardado.context["semana_completa"] == lunes
+    assert "incluido el descanso" in guardado.text
+    assert "data-delta-domingo" in guardado.text
+    assert "entrenaste el" in guardado.text
+    assert "data-delta-domingo" not in client.get(f"/parte?fecha={lunes}").text

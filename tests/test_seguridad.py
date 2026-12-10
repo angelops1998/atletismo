@@ -319,3 +319,11 @@ class TestSinTerceros:
                        "barlow-condensed-700-latin.woff2"):
             assert nombre in hoja.text
             assert client.get(f"/static/fonts/{nombre}").status_code == 200
+
+
+
+def test_404_de_delta_conserva_el_estado_http_y_el_enlace_publico(client):
+    respuesta = client.get("/carril-inexistente")
+    assert respuesta.status_code == 404
+    assert "Te saliste del carril" in respuesta.text
+    assert 'href="/" class="btn btn-primario btn-bloque"' in respuesta.text

@@ -1,6 +1,7 @@
 {% extends "atleta/_parte_fecha.html" %}
 {% from "_campos.html" import escala, escala_num, escala_rpe, binario %}
 {% from "_iconos.html" import icono %}
+{% from "_delta.html" import carga_previa %}
 
 {% macro dato(campo) -%}
 {%- if form and form.get(campo) is not none -%}{{ form.get(campo) }}
@@ -140,6 +141,7 @@
                            value="{{ dato('duracion_total_min') }}">
                     <p class="ayuda" id="ayuda-duracion">Incluí calentamiento, descansos, trabajo principal y vuelta a la calma. Enteros entre 1 y 1440 minutos.</p>
                 </div>
+                {{ carga_previa() }}
                 {% if parte and parte.rpe_diario is none %}<p class="ayuda">RPE diario: No registrado.</p>{% endif %}
                 {% if parte and parte.sesiones %}<p class="ayuda">Las sesiones registradas anteriormente se conservan.</p>{% endif %}
             </div>

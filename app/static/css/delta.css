@@ -1,0 +1,104 @@
+/* Interacciones y devoluciones de Delta. */
+.delta-dialogo:not([open]) { display: none; }
+.delta-dialogo {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    height: fit-content;
+    max-width: none;
+    width: min(440px, calc(100vw - 32px));
+    max-height: calc(100dvh - 32px);
+    overflow: auto;
+    padding: clamp(16px, 5vw, 28px);
+    background: var(--superficie);
+    color: var(--tinta);
+    border: 1px solid var(--linea-fuerte);
+    border-top: 4px solid var(--tartan);
+    border-radius: var(--r);
+    box-shadow: 0 16px 60px #0008;
+}
+.delta-dialogo::backdrop { background: #080608c9; }
+.delta-dialogo-paso {
+    margin: 0 0 8px;
+    color: var(--gris);
+    font-size: 14px;
+    font-weight: 700;
+}
+.delta-dialogo h2 { margin: 0; font-size: 22px; line-height: 1.25; }
+.delta-dialogo-acciones {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 20px;
+}
+.delta-dialogo-acciones .btn { justify-content: center; flex: 1 1 110px; min-height: 44px; }
+
+.delta-aviso {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    margin: 0 0 12px;
+    padding: 10px 14px;
+    background: var(--superficie);
+    border: 1px solid var(--linea);
+    border-inline-start: 3px solid var(--tartan);
+    border-radius: var(--r-sm);
+}
+.delta-aviso p, .delta-carga p { margin: 0; }
+.delta-aviso-icono {
+    display: grid;
+    flex: 0 0 28px;
+    height: 28px;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--ok-tint);
+    color: var(--ok);
+}
+.delta-aviso-icono svg,
+.delta-404 .escudo svg {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.delta-aviso-icono svg { width: 17px; height: 17px; }
+.delta-carga {
+    margin-top: 12px;
+    padding: 12px;
+    background: var(--superficie-2);
+    border-radius: var(--r-sm);
+    font-variant-numeric: tabular-nums;
+}
+.delta-carga output { color: var(--gris); }
+.delta-marca-personal {
+    display: inline-block;
+    margin-inline-start: 4px;
+    padding: 1px 6px;
+    border: 1px solid var(--linea-fuerte);
+    border-radius: var(--r-sm);
+    color: var(--gris);
+    font-size: 12px;
+}
+
+.delta-404 { text-align: center; }
+.delta-404 .login-marca .escudo {
+    width: 72px;
+    height: 72px;
+    color: var(--tartan-texto);
+}
+.delta-404 .escudo svg { width: 100%; height: 100%; stroke-width: 1.4; }
+.delta-404-codigo { font-variant-numeric: tabular-nums; }
+.delta-carril { margin-top: 18px; border-top: 1px solid var(--linea); }
+.delta-carril summary { padding: 12px 0; min-height: 44px; cursor: pointer; color: var(--gris); }
+.delta-carril p { margin: 0; color: var(--tinta); }
+
+@media (prefers-reduced-motion: no-preference) {
+    .delta-dialogo[open],
+    .delta-aviso-animado .delta-aviso-icono,
+    .delta-carril[open] p { animation: delta-aparecer 220ms ease-out both; }
+    @keyframes delta-aparecer {
+        from { opacity: 0; transform: translateY(5px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+}

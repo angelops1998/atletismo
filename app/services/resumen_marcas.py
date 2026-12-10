@@ -4,6 +4,19 @@ from collections import defaultdict
 from . import grafico, pruebas
 
 
+def records_personales(intentos):
+    """Identifica mejoras estrictas sobre marcas cronológicamente anteriores de una prueba."""
+    mejor = None
+    records = set()
+    for marca in intentos:
+        if mejor is None:
+            mejor = marca.valor
+        elif pruebas.es_mejora(marca.prueba, marca.valor, mejor):
+            records.add(marca.id)
+            mejor = marca.valor
+    return records
+
+
 def por_prueba(marcas):
     grupos = defaultdict(list)
     for marca in sorted(marcas, key=lambda m: (m.fecha, m.id)):
@@ -25,6 +38,7 @@ def por_prueba(marcas):
             "ultima": intentos[-1],
             "cantidad": len(intentos),
             "marcas": intentos,
+            "records_personales": records_personales(intentos),
             "grafico": serie,
             "progreso": pruebas.progreso_pct(clave, valores[-1], valores[0]) if len(valores) > 1 else None,
         })
