@@ -196,7 +196,7 @@ async def registrar(
     db.commit()
     destino = ruta_interna(volver, "/marcas")
     partes_url = urlsplit(destino)
-    if partes_url.path == "/marcas":
+    if partes_url.path == "/marcas" and _record_guardado(db, str(marca_id)):
         filtros = [(k, v) for k, v in parse_qsl(partes_url.query, keep_blank_values=True) if k != "marca_guardada"]
         filtros.append(("marca_guardada", marca_id))
         destino = urlunsplit(partes_url._replace(query=urlencode(filtros)))

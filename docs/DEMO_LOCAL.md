@@ -34,7 +34,7 @@ Qué hace el script, en orden:
 6. Inicializa o reutiliza la base de datos dedicada `atletismo_demo` (sin eliminar ni reiniciar bases existentes).
 7. Configura la conexión **sin tocar `.env`** (variables de entorno solo del proceso actual).
 8. Genera una `SECRET_KEY` de desarrollo solo en memoria del proceso.
-9. Ejecuta `alembic upgrade head` (migraciones hasta el encabezado).
+9. Ejecuta `alembic upgrade head` (revisión objetivo del candidato `d7e9f103bc24`).
 10. Ejecuta el inicializador idempotente de datos de demostración (`scripts/seed_demo.py`).
 11. Levanta la aplicación FastAPI en `http://127.0.0.1:8002`.
 12. Imprime las credenciales de demostración y las URL útiles.
@@ -212,7 +212,7 @@ Incluye pruebas del entorno de demostración (`tests/test_demo_environment.py`) 
 |------|---------------------|
 | Docker Desktop / daemon | Disponible; contenedor dedicado `atletismo-demo-db`, PostgreSQL 15, puerto loopback 5433 y volumen `atletismo-demo-pgdata`. |
 | PostgreSQL real | Conexión verificada; `current_database()` devolvió exactamente `atletismo_demo` y el motor informó PostgreSQL. |
-| Alembic | `alembic upgrade head` completó; revisión `c4b8e2d91f07` (head del repositorio). |
+| Alembic | `alembic upgrade head` completó; revisión `c4b8e2d91f07` (vigente en aquella prueba histórica; la revisión objetivo actual es `d7e9f103bc24`). |
 | Seed | Completado dos veces. Conteos estables: 4 usuarios, 3 partes diarios, 12 semanales, 3 marcas, 15 asistencias y 2 pagos. |
 | Aplicación / HTTP | Uvicorn inició en `http://127.0.0.1:8002`; `/auth/login`, `/` y `/club` respondieron HTTP 200. |
 | Navegador | Inicio de sesión del profesor demo completado; panel autenticado visible en `/panel`. |

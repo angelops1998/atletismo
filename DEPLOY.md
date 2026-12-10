@@ -262,7 +262,7 @@ ya está en `true`, así que no hay nada más que tocar.
 
 - [ ] Proyecto de Supabase creado, password guardada en el gestor
 - [ ] Identidad de servicio y base verificadas sin exponer credenciales
-- [ ] Revisión inicial observada registrada y comparada con `b395c7281e4a`
+- [ ] Revisión inicial observada registrada y comparada con `d7e9f103bc24`
 - [ ] Respaldo real consistente, protegido y restaurado con éxito en entorno aislado
 - [ ] Autorización expresa para respaldo, eventual migración, merge y despliegue
 - [ ] Revisión objetivo y compatibilidad del esquema confirmadas **antes del primer arranque**
