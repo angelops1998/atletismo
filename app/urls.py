@@ -7,6 +7,8 @@ manda por WhatsApp con la dirección del club a la vista, la persona entra con s
 usuario y termina en otro sitio que le pide la contraseña de nuevo.
 """
 
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
 # Los caracteres de control no llegan a la URL final: el navegador los descarta
 # antes de interpretarla. Si el chequeo se hace sobre el texto crudo, "/\x09/otro"
 # lo pasa y el navegador termina navegando a "//otro".
@@ -27,3 +29,12 @@ def ruta_interna(destino: str | None, por_defecto: str) -> str:
     if len(ruta) > 1 and ruta[1] in "/\\":
         return por_defecto
     return ruta
+
+
+def con_parametro(destino: str, clave: str, valor: str, *, quitar: tuple[str, ...] = ()) -> str:
+    """Agrega o reemplaza un query param en una ruta interna preservando el resto."""
+    partes = urlsplit(destino)
+    excluir = {clave, *quitar}
+    params = [(k, v) for k, v in parse_qsl(partes.query, keep_blank_values=True) if k not in excluir]
+    params.append((clave, str(valor)))
+    return urlunsplit(partes._replace(query=urlencode(params)))

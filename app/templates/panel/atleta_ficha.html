@@ -16,6 +16,18 @@
         </div>
     </div>
     <div class="barra-acciones">
+        {% set exportar_qs -%}
+        {%- if desde_diario or hasta_diario -%}
+            {%- if desde_diario %}&desde={{ desde_diario.isoformat() }}{% endif -%}
+            {%- if hasta_diario %}&hasta={{ hasta_diario.isoformat() }}{% endif -%}
+        {%- elif dias_preset -%}
+            &dias={{ dias_preset }}
+        {%- else -%}
+            &semana=actual
+        {%- endif -%}
+        {%- endset %}
+        <a href="/atletas/{{ atleta.id }}/exportar?tipo=diario{{ exportar_qs }}" class="btn btn-sm">{{ icono('descarga') }} Descargar CSV</a>
+        <button type="button" class="btn btn-sm" data-imprimir>{{ icono('imprimir') }} Imprimir / PDF</button>
         <a href="/atletas/{{ atleta.id }}/editar" class="btn btn-sm">Editar</a>
     </div>
 </header>
@@ -23,6 +35,18 @@
 
 {% block contenido %}
 <a href="/atletas{% if fecha_consulta %}?fecha={{ fecha_consulta.isoformat() }}{% endif %}" class="volver">{{ icono('flecha-izq') }} {{ ('Volver al padrón (' ~ (fecha_consulta|fecha_corta) ~ ')') if fecha_consulta else 'Todos los atletas' }}</a>
+
+{% if pago_ok %}
+<div class="aviso aviso-ok aviso-separado" role="status">Pago registrado correctamente.</div>
+{% elif pago_error == 'duplicado' %}
+<div class="aviso aviso-error aviso-separado" role="alert">Ese mes ya figura pagado para este atleta.</div>
+{% elif pago_error == 'monto' %}
+<div class="aviso aviso-error aviso-separado" role="alert">Poné un monto válido, o asignale una cuota actual al atleta.</div>
+{% elif pago_error == 'periodo' %}
+<div class="aviso aviso-error aviso-separado" role="alert">Elegí qué período mensual cubre el pago (formato AAAA-MM).</div>
+{% elif pago_error == 'fecha_pago' %}
+<div class="aviso aviso-error aviso-separado" role="alert">La fecha de pago no es válida (usá formato AAAA-MM-DD dentro de un año razonable).</div>
+{% endif %}
 
 {% if fecha_consulta %}
 <div class="aviso aviso-info aviso-separado">
@@ -116,15 +140,25 @@
 
 <div class="seccion-titulo" id="sec-bienestar"><h2>Bienestar</h2></div>
 <div class="card"><div class="card-head"><h3>Bienestar McLean · escala 1–5</h3><span class="tenue">{{ resumen_diario.indicadores.mclean_registrados }} partes</span></div><div class="card-body">
-    <div class="item-chips">
-        {% for campo, etiqueta in [('mclean_sueno','Sueño'), ('mclean_fatiga','Fatiga'), ('mclean_dolor_muscular','Dolor muscular'), ('mclean_estres','Estrés'), ('mclean_animo','Ánimo')] %}
-        <span class="chip">{{ etiqueta }}: {{ resumen_diario.promedios[campo] if resumen_diario.promedios[campo] is not none else '—' }}/5</span>
+    <div class="kpis">
+        {% for campo, etiqueta in [('mclean_sueno','Calidad del sueño'), ('mclean_fatiga','Fatiga'), ('mclean_dolor_muscular','Dolor muscular'), ('mclean_estres','Estrés'), ('mclean_animo','Ánimo')] %}
+        <div class="kpi"><div class="valor">{{ resumen_diario.promedios[campo] if resumen_diario.promedios[campo] is not none else '—' }}</div><div class="etiqueta">{{ etiqueta }}</div><div class="detalle">{{ etiqueta }}: escala 1–5</div></div>
         {% endfor %}
+    </div>
+    <div class="item-chips">
         <span class="chip chip-tartan">Suma promedio: {{ resumen_diario.promedios.mclean_suma if resumen_diario.promedios.mclean_suma is not none else '—' }}/25</span>
         <span class="chip">Promedio de respuestas: {{ resumen_diario.promedios.mclean_promedio if resumen_diario.promedios.mclean_promedio is not none else '—' }}/5</span>
     </div>
 </div></div>
 
+{% set tiene_historico_1_10 = (
+    resumen_diario.promedios.sueno_calidad is not none
+    or resumen_diario.promedios.fatiga is not none
+    or resumen_diario.promedios.dolor_muscular is not none
+    or resumen_diario.promedios.estres is not none
+    or resumen_diario.promedios.animo is not none
+) %}
+{% if tiene_historico_1_10 %}
 <div class="card" style="margin-top:12px"><div class="card-head"><h3>Registros diarios previos · escala 1–10</h3><span class="tenue">escala 1–10</span></div><div class="card-body">
     <div class="kpis">
         <div class="kpi"><div class="valor">{{ ('%.1f'|format(resumen_diario.promedios.sueno_calidad)) if resumen_diario.promedios.sueno_calidad is not none else '—' }}</div><div class="etiqueta">Calidad del sueño</div><div class="detalle">promedio · escala 1–10</div></div>
@@ -134,6 +168,7 @@
         <div class="kpi"><div class="valor">{{ ('%.1f'|format(resumen_diario.promedios.animo)) if resumen_diario.promedios.animo is not none else '—' }}</div><div class="etiqueta">Ánimo</div><div class="detalle">promedio · escala 1–10</div></div>
     </div>
 </div></div>
+{% endif %}
 
 <div class="seccion-titulo"><h2>Evolución diaria</h2></div>
 {% if resumen_diario.reportes %}
@@ -199,7 +234,7 @@
         <td class="num mono-num">{% if not r.entreno_hoy %}0 UA{% elif carga_r is not none %}{{ carga_r }} UA{% else %}No calculada{% endif %}</td>
         <td>{% if r.hay_molestia %}<span class="chip chip-mal">Sí · {{ r.molestia_dolor or '—' }}/10</span>{% else %}No{% endif %}</td>
         <td>{% if r.sintomas_enfermedad %}<span class="chip chip-atencion">Sí</span>{% else %}No{% endif %}</td>
-        <td><a class="btn btn-sm {{ 'btn-primario' if detalle_id == r.id }}" href="/atletas/{{ atleta.id }}?{% if desde_diario %}desde={{ desde_diario.isoformat() }}&{% endif %}{% if hasta_diario %}hasta={{ hasta_diario.isoformat() }}&{% endif %}pagina={{ pagina_diaria }}&detalle={{ r.id }}#reporte-{{ r.id }}">Detalle</a></td>
+        <td><a class="btn btn-sm {{ 'btn-primario' if detalle_id == r.id }}" href="/atletas/{{ atleta.id }}?{% if desde_diario %}desde={{ desde_diario.isoformat() }}&{% endif %}{% if hasta_diario %}hasta={{ hasta_diario.isoformat() }}&{% endif %}{% if fecha_consulta %}fecha={{ fecha_consulta.isoformat() }}&{% endif %}pagina={{ pagina_diaria }}&detalle={{ r.id }}#reporte-{{ r.id }}">Detalle</a></td>
     </tr>{% endfor %}</tbody>
 </table>{% endcall %}</div>
 
@@ -270,9 +305,9 @@
 </div>
 {% if paginas_diarias > 1 %}
 <nav class="paginacion" aria-label="Páginas de partes diarios">
-    {% if pagina_diaria > 1 %}<a class="btn btn-sm" href="?pagina={{ pagina_diaria - 1 }}{% if desde_diario %}&desde={{ desde_diario.isoformat() }}{% endif %}{% if hasta_diario %}&hasta={{ hasta_diario.isoformat() }}{% endif %}">← Anterior</a>{% endif %}
+    {% if pagina_diaria > 1 %}<a class="btn btn-sm" href="?pagina={{ pagina_diaria - 1 }}{% if desde_diario %}&desde={{ desde_diario.isoformat() }}{% endif %}{% if hasta_diario %}&hasta={{ hasta_diario.isoformat() }}{% endif %}{% if fecha_consulta %}&fecha={{ fecha_consulta.isoformat() }}{% endif %}">← Anterior</a>{% endif %}
     <span>Página {{ pagina_diaria }} de {{ paginas_diarias }}</span>
-    {% if pagina_diaria < paginas_diarias %}<a class="btn btn-sm" href="?pagina={{ pagina_diaria + 1 }}{% if desde_diario %}&desde={{ desde_diario.isoformat() }}{% endif %}{% if hasta_diario %}&hasta={{ hasta_diario.isoformat() }}{% endif %}">Siguiente →</a>{% endif %}
+    {% if pagina_diaria < paginas_diarias %}<a class="btn btn-sm" href="?pagina={{ pagina_diaria + 1 }}{% if desde_diario %}&desde={{ desde_diario.isoformat() }}{% endif %}{% if hasta_diario %}&hasta={{ hasta_diario.isoformat() }}{% endif %}{% if fecha_consulta %}&fecha={{ fecha_consulta.isoformat() }}{% endif %}">Siguiente →</a>{% endif %}
 </nav>
 {% endif %}
 {% else %}
@@ -357,7 +392,8 @@
             <strong>{{ cuenta.texto }}</strong> — {{ cuenta.deuda|monto }}<br>
             {% for m in cuenta.meses %}{{ m|mes }}{% if not loop.last %} · {% endif %}{% endfor %}
         </div>
-        <form method="post" action="/pagos" style="margin-top:12px">
+        <form method="post" action="/pagos" style="margin-top:12px"
+              data-confirmar="¿Confirmar el registro de este pago?">
             {{ csrf_input(request) }}
             <input type="hidden" name="atleta_id" value="{{ atleta.id }}">
             <input type="hidden" name="volver" value="/atletas/{{ atleta.id }}">
@@ -408,8 +444,12 @@
             <tr><th>Documento</th><td>{{ atleta.documento or '—' }}</td></tr>
             <tr><th>Teléfono</th><td>
                 {% if atleta.telefono %}
-                <a href="https://wa.me/{{ atleta.telefono|replace('+','')|replace(' ','')|replace('-','') }}"
-                   target="_blank" rel="noopener">{{ atleta.telefono }}</a>
+                    {% if telefono_whatsapp %}
+                    <a href="https://wa.me/{{ telefono_whatsapp }}"
+                       target="_blank" rel="noopener">{{ atleta.telefono }}</a>
+                    {% else %}
+                    {{ atleta.telefono }}
+                    {% endif %}
                 {% else %}—{% endif %}
             </td></tr>
             <tr><th>Correo</th><td>{{ atleta.email or '—' }}</td></tr>

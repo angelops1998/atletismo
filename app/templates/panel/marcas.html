@@ -26,6 +26,10 @@
 <div class="aviso aviso-error aviso-separado">
     El viento va en m/s, con signo y dentro de ±20 m/s: por ejemplo 1.8 a favor, -0.4 en contra.
 </div>
+{% elif error == 'fecha' %}
+<div class="aviso aviso-error aviso-separado">
+    La fecha de la marca no es válida (usá formato AAAA-MM-DD).
+</div>
 {% endif %}
 
 <div class="card">
@@ -35,7 +39,7 @@
     </div>
     <form method="post" action="/marcas" class="card-body">
         {{ csrf_input(request) }}
-        {% if prueba %}<input type="hidden" name="volver" value="/marcas?prueba={{ prueba|urlencode }}">{% endif %}
+        <input type="hidden" name="volver" value="{{ volver_actual }}">
         <div class="campo">
             <label for="atleta_id">Atleta</label>
             <select id="atleta_id" name="atleta_id" required data-elige-categoria="cat_prueba">
@@ -232,6 +236,7 @@
                     <form method="post" action="/marcas/{{ m.id }}/borrar"
                           data-confirmar="¿Borrar esta marca?">
                         {{ csrf_input(request) }}
+                        <input type="hidden" name="volver" value="{{ volver_actual }}">
                         <button type="submit" class="btn btn-sm btn-fantasma">Borrar</button>
                     </form>
                 </td>

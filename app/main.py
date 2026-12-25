@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.datastructures import MutableHeaders
 from pathlib import Path
+from urllib.parse import quote
 import secrets
 
 from .routers import (publico, auth as auth_router, panel, parte, atletas, pagos,
@@ -69,7 +70,10 @@ class CSRFMiddleware(BaseHTTPMiddleware):
                     tokens = form.getlist("csrf_token")
                     validate_csrf(request, tokens[0] if len(tokens) == 1 else "")
             except HTTPException:
-                return _templates.TemplateResponse(request, "403.html", {}, status_code=403)
+                response = _templates.TemplateResponse(request, "403.html", {}, status_code=403)
+                if nueva_cookie is not None:
+                    set_csrf_cookie(response, nueva_cookie)
+                return response
 
         response = await call_next(request)
         if nueva_cookie is not None:
@@ -144,7 +148,7 @@ app.add_middleware(CabecerasSeguridadMiddleware)
 
 @app.exception_handler(NotAuthenticatedException)
 async def no_autenticado(request: Request, exc: NotAuthenticatedException):
-    return RedirectResponse(url=f"/auth/login?next={exc.next_url}", status_code=302)
+    return RedirectResponse(url=f"/auth/login?next={quote(exc.next_url, safe='/')}", status_code=302)
 
 
 @app.exception_handler(DebeCambiarPassword)

@@ -4,7 +4,7 @@
 {% block title %}{{ 'Editar' if editando else 'Nuevo' }} atleta — {{ club.club_nombre }}{% endblock %}
 
 {% macro dato(campo, defecto='') -%}
-{%- if form and form.get(campo) is not none -%}{{ form.get(campo) }}
+{%- if form is defined and form is not none and form.get(campo) is not none -%}{{ form.get(campo) }}
 {%- elif atleta and atleta|attr(campo) is not none -%}{{ atleta|attr(campo) }}
 {%- else -%}{{ defecto }}{%- endif -%}
 {%- endmacro %}
@@ -153,8 +153,17 @@
             </div>
             <div class="campo">
                 <label for="password">Contraseña provisoria *</label>
-                <input type="text" id="password" name="password" required minlength="6"
-                       value="{{ password_sugerida }}">
+                <div class="campo-password">
+                    <input type="password" id="password" name="password" required minlength="6"
+                           autocomplete="new-password"
+                           value="{{ dato('password', password_sugerida) }}">
+                    <button type="button" class="btn btn-sm btn-toggle-password"
+                            data-toggle-password="password"
+                            data-label-mostrar="Mostrar contraseña provisoria"
+                            data-label-ocultar="Ocultar contraseña provisoria"
+                            aria-pressed="false"
+                            aria-label="Mostrar contraseña provisoria">Mostrar</button>
+                </div>
                 <div class="ayuda">Se la das al atleta y la app le va a pedir que la
                     cambie la primera vez que entre.</div>
             </div>

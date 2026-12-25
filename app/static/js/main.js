@@ -73,10 +73,12 @@
     actualizarAvisoParte();
   }
 
-  // 2) Confirmación antes de lo que no se puede deshacer (borrar un pago o una marca).
-  document.querySelectorAll("[data-confirmar]").forEach(function (form) {
+  // 2) Confirmación progresiva en formularios sensibles (cobros rápidos, bajas,
+  //    borrados o reseteos) sin manejadores inline para respetar la CSP.
+  document.querySelectorAll("form[data-confirmar]").forEach(function (form) {
     form.addEventListener("submit", function (e) {
-      if (!window.confirm(form.getAttribute("data-confirmar"))) e.preventDefault();
+      var mensaje = form.getAttribute("data-confirmar");
+      if (mensaje && !window.confirm(mensaje)) e.preventDefault();
     });
   });
 
@@ -128,13 +130,48 @@
     });
   });
 
-  // 5) Marcar a todos presentes de una: tomar lista es marcar las excepciones,
-  //    no ir uno por uno cuando vinieron los treinta.
+  // 5) Marcar a todos presentes de una y actualizar KPIs en vivo en /asistencia.
+  var asistenciaKpis = document.querySelector("[data-asistencia-kpis]");
+  var asistenciaForm = document.querySelector("form[data-asistencia-form]");
+  function actualizarKpisAsistencia() {
+    if (!asistenciaKpis || !asistenciaForm) return;
+    var conteo = { presente: 0, ausente: 0, justificado: 0, sin_marcar: 0 };
+    asistenciaForm.querySelectorAll('.estados-asistencia input[type="radio"]:checked').forEach(function (r) {
+      var val = r.value || "sin_marcar";
+      if (Object.prototype.hasOwnProperty.call(conteo, val)) {
+        conteo[val] += 1;
+      }
+      var fila = r.closest(".item-asistencia");
+      var avatar = fila ? fila.querySelector(".avatar") : null;
+      if (avatar) {
+        avatar.classList.remove("avatar-ok", "avatar-mal", "avatar-atencion");
+        if (val === "presente") avatar.classList.add("avatar-ok");
+        else if (val === "ausente") avatar.classList.add("avatar-mal");
+        else if (val === "justificado") avatar.classList.add("avatar-atencion");
+      }
+    });
+    Object.keys(conteo).forEach(function (clave) {
+      var card = asistenciaKpis.querySelector('[data-asistencia-kpi="' + clave + '"]');
+      if (!card) return;
+      var valorEl = card.querySelector("[data-kpi-valor]");
+      if (valorEl) valorEl.textContent = String(conteo[clave]);
+      var tono = card.getAttribute("data-kpi-tono");
+      if (tono) card.classList.toggle(tono, conteo[clave] > 0);
+    });
+  }
+  if (asistenciaForm) {
+    asistenciaForm.addEventListener("change", function (e) {
+      if (e.target && e.target.matches('.estados-asistencia input[type="radio"]')) {
+        actualizarKpisAsistencia();
+      }
+    });
+  }
   var todos = document.querySelector("[data-todos-presentes]");
   if (todos) {
     todos.addEventListener("click", function () {
       document.querySelectorAll('input[type="radio"][value="presente"]')
         .forEach(function (r) { r.checked = true; });
+      actualizarKpisAsistencia();
     });
   }
 
@@ -201,5 +238,32 @@
     }
     select.addEventListener("change", actualizarGuia);
     actualizarGuia();
+  });
+
+  // 8) Botones progresivos "Imprimir / PDF" sin manejadores inline (CSP script-src 'self').
+  document.querySelectorAll("[data-imprimir]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      window.print();
+    });
+  });
+
+  // 9) Botón progresivo Mostrar / Ocultar contraseña (accesible y compatible con CSP).
+  document.querySelectorAll("[data-toggle-password]").forEach(function (btn) {
+    var targetId = btn.getAttribute("data-toggle-password");
+    var input = targetId ? document.getElementById(targetId) : null;
+    if (!input) return;
+    var lblMostrar = btn.getAttribute("data-label-mostrar") || "Mostrar contraseña";
+    var lblOcultar = btn.getAttribute("data-label-ocultar") || "Ocultar contraseña";
+    function sincronizar() {
+      var visible = input.type === "text";
+      btn.setAttribute("aria-pressed", visible ? "true" : "false");
+      btn.setAttribute("aria-label", visible ? lblOcultar : lblMostrar);
+      btn.textContent = visible ? "Ocultar" : "Mostrar";
+    }
+    btn.addEventListener("click", function () {
+      input.type = input.type === "password" ? "text" : "password";
+      sincronizar();
+    });
+    sincronizar();
   });
 })();

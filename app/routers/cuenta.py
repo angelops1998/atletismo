@@ -45,6 +45,9 @@ async def cambiar_password(
 ):
     user = get_current_user_libre(request, db)
     fecha = hoy()
+    actual = actual.strip()
+    nueva = nueva.strip()
+    repetir = repetir.strip()
     errores = []
 
     if not verify_password(actual, user.hashed_password):

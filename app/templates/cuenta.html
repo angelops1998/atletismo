@@ -67,16 +67,40 @@
     {{ csrf_input(request) }}
     <div class="campo">
         <label for="actual">Contraseña actual</label>
-        <input type="password" id="actual" name="actual" autocomplete="current-password" required>
+        <div class="campo-password">
+            <input type="password" id="actual" name="actual" autocomplete="current-password" required>
+            <button type="button" class="btn btn-sm btn-toggle-password"
+                    data-toggle-password="actual"
+                    data-label-mostrar="Mostrar contraseña actual"
+                    data-label-ocultar="Ocultar contraseña actual"
+                    aria-pressed="false"
+                    aria-label="Mostrar contraseña actual">Mostrar</button>
+        </div>
     </div>
     <div class="campo">
         <label for="nueva">Contraseña nueva</label>
-        <input type="password" id="nueva" name="nueva" autocomplete="new-password" required minlength="8">
+        <div class="campo-password">
+            <input type="password" id="nueva" name="nueva" autocomplete="new-password" required minlength="8">
+            <button type="button" class="btn btn-sm btn-toggle-password"
+                    data-toggle-password="nueva"
+                    data-label-mostrar="Mostrar contraseña nueva"
+                    data-label-ocultar="Ocultar contraseña nueva"
+                    aria-pressed="false"
+                    aria-label="Mostrar contraseña nueva">Mostrar</button>
+        </div>
         <div class="ayuda">Al menos 8 caracteres, distinta de la actual.</div>
     </div>
     <div class="campo">
         <label for="repetir">Repetir la contraseña nueva</label>
-        <input type="password" id="repetir" name="repetir" autocomplete="new-password" required minlength="8">
+        <div class="campo-password">
+            <input type="password" id="repetir" name="repetir" autocomplete="new-password" required minlength="8">
+            <button type="button" class="btn btn-sm btn-toggle-password"
+                    data-toggle-password="repetir"
+                    data-label-mostrar="Mostrar repetición de contraseña nueva"
+                    data-label-ocultar="Ocultar repetición de contraseña nueva"
+                    aria-pressed="false"
+                    aria-label="Mostrar repetición de contraseña nueva">Mostrar</button>
+        </div>
     </div>
     <button type="submit" class="btn btn-primario btn-bloque">Guardar contraseña</button>
 </form>
@@ -97,7 +121,11 @@
     {% endif %}
 </table>
 {% endcall %}
+{% if user.role != 'profesor' %}
 <p class="apunte">Si algún dato del padrón necesita corrección, avisale al profesor.</p>
+{% else %}
+<p class="apunte">Cuenta docente con acceso al padrón, seguimiento y administración del club.</p>
+{% endif %}
 {% endcall %}
 
 {% call tarjeta('Club y sesión') %}

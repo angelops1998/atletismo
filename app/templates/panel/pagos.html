@@ -14,6 +14,9 @@
 {% endblock %}
 
 {% block contenido %}
+{% if ok %}
+<div class="aviso aviso-ok aviso-separado" role="status">Pago registrado correctamente.</div>
+{% endif %}
 {% if error == 'duplicado' %}
 <div class="aviso aviso-error aviso-separado">
     Ese mes ya figura pagado para ese atleta. Si el pago anterior estaba mal,
@@ -25,6 +28,8 @@
 </div>
 {% elif error == 'periodo' %}
 <div class="aviso aviso-error aviso-separado">Elegí qué período mensual cubre el pago (formato AAAA-MM).</div>
+{% elif error == 'fecha_pago' %}
+<div class="aviso aviso-error aviso-separado">La fecha de pago no es válida (usá formato AAAA-MM-DD dentro de un año razonable).</div>
 {% endif %}
 
 <div class="kpis">
@@ -110,7 +115,8 @@
             </div>
             <div class="item-fin">
                 <strong>{{ d.deuda|monto }}</strong>
-                <form method="post" action="/pagos">
+                <form method="post" action="/pagos"
+                      data-confirmar="¿Confirmar el registro de este pago?">
                     {{ csrf_input(request) }}
                     <input type="hidden" name="atleta_id" value="{{ d.atleta.id }}">
                     <input type="hidden" name="periodo" value="{{ d.meses[0] }}">

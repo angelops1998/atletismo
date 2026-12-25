@@ -18,6 +18,10 @@
 {% endblock %}
 
 {% block contenido %}
+{% if password_cambiada %}
+<div class="aviso aviso-ok aviso-separado" role="status">Tu contraseña quedó cambiada.</div>
+{% endif %}
+
 <div class="filtros-barra filtros-fecha-nav">
     {% if anterior %}<a href="/panel?fecha={{ anterior.isoformat() }}" class="btn btn-sm" aria-label="Día anterior">{{ icono('flecha-izq') }}</a>{% endif %}
     <form method="get" action="/panel" class="filtros-fecha-inline" aria-label="Filtrar fecha del panel">
@@ -56,6 +60,8 @@
     <a href="/marcas" class="btn btn-sm">{{ icono('marcas') }} Cargar marca</a>
     <a href="/atletas?fecha={{ fecha.isoformat() }}&estado_parte=pendiente" class="btn btn-sm">{{ icono('atletas') }} Ver pendientes</a>
     <a href="/estadisticas?desde={{ fecha.isoformat() }}&hasta={{ fecha.isoformat() }}" class="btn btn-sm">{{ icono('estadisticas') }} Estadísticas del día</a>
+    <a href="/estadisticas/exportar?tipo=resumen&desde={{ semana_desde.isoformat() }}&hasta={{ semana_hasta.isoformat() }}" class="btn btn-sm">{{ icono('descarga') }} Resumen semanal CSV ({{ semana_desde|fecha_corta }}–{{ semana_hasta|fecha_corta }})</a>
+    <a href="/estadisticas/exportar?tipo=diario&desde={{ semana_desde.isoformat() }}&hasta={{ semana_hasta.isoformat() }}" class="btn btn-sm">{{ icono('descarga') }} Detalle semanal CSV</a>
 </div>
 
 <div class="seccion-titulo">

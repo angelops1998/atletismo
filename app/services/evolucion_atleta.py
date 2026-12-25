@@ -53,6 +53,7 @@ def resumen(db: Session, atleta_id: int, hasta: date, *, dias: int, atleta: User
         "hasta": hasta,
         "dias": dias,
         "historial": historial,
+        "historial_reciente": list(reversed(historial)),
         "graficos": graficos,
         "mclean_promedio": round(mean(campos["mclean"].values()), 1) if campos["mclean"] else None,
         "sueno_promedio": round(mean(campos["sueno"].values()), 1) if campos["sueno"] else None,

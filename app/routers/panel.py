@@ -10,7 +10,7 @@ from ..database import get_db
 from ..auth import get_current_user, get_current_profesor
 from ..models.asistencia import Asistencia
 from ..models.marca import Marca
-from ..services import cobranza, evolucion_atleta, pruebas, resumen_marcas, seguimiento_diario
+from ..services import cobranza, evolucion_atleta, exportacion_semanal, pruebas, resumen_marcas, seguimiento_diario
 from ..tiempo import hoy
 from ..services.fechas_registro import estado_fecha
 
@@ -18,9 +18,10 @@ router = APIRouter(tags=["panel"])
 
 
 @router.get("/panel", response_class=HTMLResponse)
-async def panel(request: Request, db: Session = Depends(get_db)):
+async def panel(request: Request, db: Session = Depends(get_db), password: str | None = None):
     """Resumen docente de la fecha seleccionada."""
     user = get_current_profesor(request, db)
+    password_param = password if password is not None else request.query_params.get("password")
     hoy_local = hoy()
     try:
         fecha = seguimiento_diario.parsear_fecha_filtro(
@@ -51,11 +52,14 @@ async def panel(request: Request, db: Session = Depends(get_db)):
     reportes_entreno = [r for r in reportes if r.entreno_hoy]
     reportes_descanso = [r for r in reportes if not r.entreno_hoy]
     finanzas = cobranza.resumen_club(db)
+    semana_desde, semana_hasta = exportacion_semanal.rango_semana_calendario(fecha)
 
     return templates.TemplateResponse(request, "panel/panel.html", {
         "user": user,
         "fecha": fecha,
         "hoy_local": hoy_local,
+        "semana_desde": semana_desde,
+        "semana_hasta": semana_hasta,
         "es_fecha_futura": es_fecha_futura,
         "anterior": fecha - timedelta(days=1) if fecha > date.min else None,
         "siguiente": fecha + timedelta(days=1) if fecha < date.max else None,
@@ -74,6 +78,7 @@ async def panel(request: Request, db: Session = Depends(get_db)):
         "entrenaron": len(reportes_entreno),
         "no_entrenaron": len(reportes_descanso),
         "finanzas": finanzas,
+        "password_cambiada": password_param == "1",
     })
 
 
@@ -81,7 +86,7 @@ async def panel(request: Request, db: Session = Depends(get_db)):
 async def inicio(request: Request, db: Session = Depends(get_db)):
     user = get_current_user(request, db)
     if user.role == "profesor":
-        return await panel(request, db)
+        return await panel(request, db=db, password=request.query_params.get("password"))
 
     fecha = hoy()
     parte = evolucion_atleta.parte_de_hoy(db, user.id, fecha=fecha)
@@ -126,6 +131,24 @@ async def mis_datos(request: Request, db: Session = Depends(get_db), dias: str =
     resumen_pruebas = resumen_marcas.por_prueba(marcas)
 
     asistencias = db.query(Asistencia).filter(Asistencia.atleta_id == user.id).all()
+    asistencias_periodo = [
+        a for a in asistencias
+        if periodo["desde"] <= a.fecha <= periodo["hasta"]
+    ]
+    presentes_periodo = sum(1 for a in asistencias_periodo if a.estado == "presente")
+    ausentes_periodo = sum(1 for a in asistencias_periodo if a.estado == "ausente")
+    justificados_periodo = sum(1 for a in asistencias_periodo if a.estado == "justificado")
+    tomadas_periodo = len(asistencias_periodo)
+    asistencia_periodo = {
+        "presentes": presentes_periodo,
+        "ausentes": ausentes_periodo,
+        "justificados": justificados_periodo,
+        "tomadas": tomadas_periodo,
+        "pct": round(presentes_periodo * 100 / tomadas_periodo) if tomadas_periodo else None,
+    }
+    presentes_total = sum(1 for a in asistencias if a.estado == "presente")
+    tomadas_total = len(asistencias)
+    pct_total = round(presentes_total * 100 / tomadas_total) if tomadas_total else None
 
     return templates.TemplateResponse(request, "atleta/mis_datos.html", {
         "user": user,
@@ -133,8 +156,10 @@ async def mis_datos(request: Request, db: Session = Depends(get_db), dias: str =
         "parte_habilitado": habilitado,
         "parte_pendiente": habilitado
         and evolucion_atleta.parte_de_hoy(db, user.id, fecha=fecha) is None,
-        "presentes": sum(1 for a in asistencias if a.estado == "presente"),
-        "tomadas": len(asistencias),
+        "presentes": presentes_total,
+        "tomadas": tomadas_total,
+        "pct_total": pct_total,
+        "asistencia_periodo": asistencia_periodo,
         "resumen_pruebas": resumen_pruebas,
         "pruebas": pruebas,
     })

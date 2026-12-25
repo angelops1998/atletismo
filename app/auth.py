@@ -120,11 +120,8 @@ def get_token_from_cookie(request: Request) -> Optional[str]:
     return request.cookies.get("access_token")
 
 
-def get_current_user_optional(
-    request: Request,
-    db: Session = Depends(get_db),
-) -> Optional[User]:
-    """Devuelve el usuario actual si está autenticado, o None."""
+def _usuario_desde_cookie(request: Request, db: Session) -> Optional[User]:
+    """Resuelve el usuario de la cookie si el token y la huella son válidos."""
     token = get_token_from_cookie(request)
     if not token:
         return None
@@ -141,6 +138,17 @@ def get_current_user_optional(
     # Token emitido con otra contraseña (o sin huella, de antes de que existiera):
     # no vale. Al soltar este cambio todos entran una vez más, y listo.
     if payload.get("pv") != huella_password(user.hashed_password):
+        return None
+    return user
+
+
+def get_current_user_optional(
+    request: Request,
+    db: Session = Depends(get_db),
+) -> Optional[User]:
+    """Devuelve el usuario actual si está autenticado y activo, o None."""
+    user = _usuario_desde_cookie(request, db)
+    if not user or not user.is_active:
         return None
     return user
 
@@ -163,9 +171,10 @@ def get_current_user_libre(
     Lo usa la pantalla de cuenta: es adonde se lo manda justamente para que la
     cambie, así que exigirle ahí el cambio lo dejaría en un redirect infinito.
     """
-    user = get_current_user_optional(request, db)
+    user = _usuario_desde_cookie(request, db)
     if not user:
-        raise NotAuthenticatedException(next_url=request.url.path)
+        siguiente = f"{request.url.path}?{request.url.query}" if request.url.query else request.url.path
+        raise NotAuthenticatedException(next_url=siguiente)
     if not user.is_active:
         raise HTTPException(status_code=403, detail="Tu cuenta está desactivada.")
     request.state.sesion_autenticada = True

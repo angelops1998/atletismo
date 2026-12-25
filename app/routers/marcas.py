@@ -1,7 +1,7 @@
 """Marcas: los resultados de cada atleta en cada prueba."""
 from datetime import date
 from decimal import Decimal, InvalidOperation
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from urllib.parse import urlencode, urlsplit
 from fastapi import APIRouter, Depends, Request, Form, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.orm import Session
@@ -13,8 +13,8 @@ from ..models.user import User
 from ..models.marca import Marca
 from ..services import pruebas, resumen_marcas
 from ..services.fechas_registro import entero_consulta
-from ..tiempo import hoy
-from ..urls import ruta_interna
+from ..tiempo import fecha_razonable, hoy
+from ..urls import con_parametro, ruta_interna
 
 router = APIRouter(prefix="/marcas", tags=["marcas"])
 
@@ -125,6 +125,15 @@ async def lista(request: Request, db: Session = Depends(get_db)):
             key=lambda r: r["marca"].valor,
             reverse=not pruebas.menor_es_mejor(prueba))
 
+    filtros_volver = []
+    if pruebas.existe(prueba):
+        filtros_volver.append(("prueba", prueba))
+    if atleta_id is not None:
+        filtros_volver.append(("atleta_id", str(atleta_id)))
+    if contexto:
+        filtros_volver.append(("contexto", contexto))
+    volver_actual = f"/marcas?{urlencode(filtros_volver)}" if filtros_volver else "/marcas"
+
     return templates.TemplateResponse(request, "panel/marcas.html", {
         "user": user,
         "filas": filas,
@@ -132,6 +141,7 @@ async def lista(request: Request, db: Session = Depends(get_db)):
         "prueba": prueba,
         "atleta_id": atleta_id,
         "contexto": contexto,
+        "volver_actual": volver_actual,
         "pruebas": pruebas,
         "pruebas_meta": pruebas.metadatos(),
         "grupos": pruebas.grupos(),
@@ -162,16 +172,36 @@ async def registrar(
     get_current_profesor(request, db)
     if not db.query(User).filter(User.id == atleta_id, User.role == "atleta").first():
         raise HTTPException(status_code=404, detail="No existe ese atleta.")
+
+    destino_base = ruta_interna(volver, "/marcas")
     if not pruebas.existe(prueba):
-        return RedirectResponse(url="/marcas?error=prueba", status_code=302)
+        return RedirectResponse(
+            url=con_parametro(destino_base, "error", "prueba", quitar=("marca_guardada",)),
+            status_code=302,
+        )
 
     numero = _valor(valor, prueba)
     if numero is None or numero <= 0 or numero > VALOR_MAXIMO:
-        return RedirectResponse(url="/marcas?error=valor", status_code=302)
+        return RedirectResponse(
+            url=con_parametro(destino_base, "error", "valor", quitar=("marca_guardada",)),
+            status_code=302,
+        )
 
-    try:
-        cuando = date.fromisoformat(fecha) if fecha else hoy()
-    except ValueError:
+    fecha_texto = (fecha or "").strip()
+    if fecha_texto:
+        try:
+            cuando = date.fromisoformat(fecha_texto)
+        except ValueError:
+            return RedirectResponse(
+                url=con_parametro(destino_base, "error", "fecha", quitar=("marca_guardada",)),
+                status_code=302,
+            )
+        if cuando.isoformat() != fecha_texto or not fecha_razonable(cuando):
+            return RedirectResponse(
+                url=con_parametro(destino_base, "error", "fecha", quitar=("marca_guardada",)),
+                status_code=302,
+            )
+    else:
         cuando = hoy()
 
     aire = None
@@ -179,9 +209,15 @@ async def registrar(
         try:
             aire = Decimal(viento.strip().replace(",", "."))
         except InvalidOperation:
-            return RedirectResponse(url="/marcas?error=viento", status_code=302)
+            return RedirectResponse(
+                url=con_parametro(destino_base, "error", "viento", quitar=("marca_guardada",)),
+                status_code=302,
+            )
         if abs(aire) > VIENTO_MAXIMO:
-            return RedirectResponse(url="/marcas?error=viento", status_code=302)
+            return RedirectResponse(
+                url=con_parametro(destino_base, "error", "viento", quitar=("marca_guardada",)),
+                status_code=302,
+            )
 
     marca = Marca(
         atleta_id=atleta_id, prueba=prueba, fecha=cuando, valor=numero,
@@ -194,12 +230,10 @@ async def registrar(
     db.flush()
     marca_id = marca.id
     db.commit()
-    destino = ruta_interna(volver, "/marcas")
+    destino = destino_base
     partes_url = urlsplit(destino)
     if partes_url.path == "/marcas" and _record_guardado(db, str(marca_id)):
-        filtros = [(k, v) for k, v in parse_qsl(partes_url.query, keep_blank_values=True) if k != "marca_guardada"]
-        filtros.append(("marca_guardada", marca_id))
-        destino = urlunsplit(partes_url._replace(query=urlencode(filtros)))
+        destino = con_parametro(destino, "marca_guardada", str(marca_id), quitar=("error",))
     return RedirectResponse(url=destino, status_code=302)
 
 

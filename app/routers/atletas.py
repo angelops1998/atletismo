@@ -1,11 +1,12 @@
 """Padrón de atletas: alta, ficha y edición. Todo esto es solo del profesor."""
 from datetime import date, timedelta
 from decimal import Decimal
+import re
 import secrets
 import unicodedata
 
 from fastapi import APIRouter, Depends, Request, Form, HTTPException
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -17,7 +18,7 @@ from ..models.user import User
 from ..models.marca import Marca
 from ..models.pago import Pago
 from ..models.asistencia import Asistencia
-from ..services import cobranza, grafico, pruebas, resumen_marcas, seguimiento_diario
+from ..services import cobranza, exportacion_semanal, grafico, pruebas, resumen_marcas, seguimiento_diario
 from ..services.fechas_registro import completar_rango, entero_consulta, estado_fecha, fecha_consulta
 from ..tiempo import ANIO_MINIMO, hoy, fecha_razonable
 
@@ -78,17 +79,31 @@ def _password_provisoria() -> str:
     return "".join(secrets.choice(alfabeto) for _ in range(10))
 
 
-def _fecha(valor: str) -> date | None:
-    """La fecha del formulario, o None si está vacía o no es creíble.
+def _parsear_fecha_opcional(
+    valor: str,
+    nombre: str,
+    *,
+    exigir_razonable: bool = False,
+) -> date | None:
+    """Fecha opcional del formulario: None si está vacía, error si el formato no es válido.
 
-    Descartar la fecha absurda en vez de guardarla es lo que corresponde acá: los
-    tres campos que la usan son opcionales, y el resto de la ficha se guarda igual.
+    Si ``exigir_razonable`` es True, rechaza años fuera de ``fecha_razonable`` en lugar
+    de descartarlos silenciosamente a None (evita borrar fechas existentes al editar).
     """
-    try:
-        d = date.fromisoformat(valor.strip()) if valor and valor.strip() else None
-    except ValueError:
+    texto = (valor or "").strip()
+    if not texto:
         return None
-    return d if fecha_razonable(d) else None
+    try:
+        d = date.fromisoformat(texto)
+    except ValueError as exc:
+        raise ValueError(f"La fecha de {nombre} no es válida (usá formato AAAA-MM-DD).") from exc
+    if d.isoformat() != texto:
+        raise ValueError(f"La fecha de {nombre} no es válida (usá formato AAAA-MM-DD).")
+    if not fecha_razonable(d):
+        if exigir_razonable:
+            raise ValueError(f"La fecha de {nombre} está fuera de un rango válido.")
+        return None
+    return d
 
 
 def _texto(valor: str, largo: int) -> str | None:
@@ -306,7 +321,19 @@ async def crear(
 
     alta = hoy()
     try:
-        alta = fecha_consulta(fecha_alta, "alta", anio_minimo=ANIO_MINIMO) or alta
+        alta = fecha_consulta(fecha_alta.strip(), "alta", anio_minimo=ANIO_MINIMO) or alta
+    except ValueError as exc:
+        errores.append(str(exc))
+    nacimiento = None
+    try:
+        nacimiento = _parsear_fecha_opcional(fecha_nacimiento, "nacimiento", exigir_razonable=True)
+    except ValueError as exc:
+        errores.append(str(exc))
+    inicio_cobro = None
+    try:
+        # En el alta se conserva el fallback al mes de alta ante años inverosímiles
+        # (ver test_un_cobro_desde_absurdo_no_se_guarda).
+        inicio_cobro = _parsear_fecha_opcional(cobro_desde, "inicio de cobro", exigir_razonable=False)
     except ValueError as exc:
         errores.append(str(exc))
     if errores:
@@ -323,7 +350,7 @@ async def crear(
         full_name=_texto(full_name, 150),
         role="atleta",
         debe_cambiar_password=True,
-        fecha_nacimiento=_fecha(fecha_nacimiento),
+        fecha_nacimiento=nacimiento,
         documento=_texto(documento, 20),
         telefono=_texto(telefono, 30),
         categoria=_texto(categoria, 40),
@@ -334,7 +361,7 @@ async def crear(
         cuota_mensual=_monto(cuota_mensual),
         # Por defecto se le empieza a cobrar el mes en que se dio de alta: si no,
         # aparecería debiendo meses en los que todavía no era del club.
-        cobro_desde=_fecha(cobro_desde) or cobranza.primer_dia(alta),
+        cobro_desde=inicio_cobro or cobranza.primer_dia(alta),
     )
     try:
         db.add(atleta)
@@ -448,8 +475,67 @@ async def ficha(atleta_id: int, request: Request, db: Session = Depends(get_db))
         "presentes": presentes,
         "cuenta": cobranza.estado_cuenta(db, atleta),
         "pagos": pagos,
+        "telefono_whatsapp": re.sub(r"\D", "", atleta.telefono or ""),
+        "pago_ok": request.query_params.get("ok") == "1",
+        "pago_error": request.query_params.get("error"),
     })
     return respuesta
+
+
+@router.get("/{atleta_id}/exportar")
+async def exportar_atleta(
+    atleta_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    _user=Depends(get_current_profesor),
+):
+    """Exporta en CSV (UTF-8 con BOM) el seguimiento diario o resumen de un atleta."""
+    atleta = _obtener(db, atleta_id)
+    hoy_local = hoy()
+    params = request.query_params
+    tipo = (params.get("tipo") or "diario").strip().lower()
+    delimitador = (params.get("delimitador") or ";").strip() or ";"
+
+    try:
+        if tipo not in exportacion_semanal.TIPOS_EXPORTACION:
+            raise ValueError("El tipo de exportación debe ser «diario» o «resumen».")
+        if delimitador not in exportacion_semanal.DELIMITADORES_VALIDOS:
+            raise ValueError("El delimitador CSV no es válido.")
+        desde, hasta, _, _ = exportacion_semanal.resolver_periodo(
+            desde_raw=params.get("desde"),
+            hasta_raw=params.get("hasta"),
+            dias_raw=params.get("dias"),
+            semana_raw=params.get("semana"),
+            hoy_local=hoy_local,
+            dias_por_defecto=None,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    contenido = exportacion_semanal.exportar_csv(
+        db,
+        [atleta],
+        desde,
+        hasta,
+        tipo=tipo,
+        delimitador=delimitador,
+        hoy_local=hoy_local,
+    )
+    nombre_archivo = exportacion_semanal.nombre_archivo_csv(
+        tipo,
+        desde,
+        hasta,
+        atleta=atleta,
+    )
+    return Response(
+        content=contenido.encode("utf-8"),
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="{nombre_archivo}"',
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 @router.get("/{atleta_id}/editar", response_class=HTMLResponse)
@@ -489,18 +575,28 @@ async def guardar_edicion(
         errores.append("El correo es demasiado largo.")
     alta = atleta.fecha_alta
     try:
-        alta = fecha_consulta(fecha_alta, "alta", anio_minimo=ANIO_MINIMO) or alta
+        alta = fecha_consulta(fecha_alta.strip(), "alta", anio_minimo=ANIO_MINIMO) or alta
+    except ValueError as exc:
+        errores.append(str(exc))
+    nacimiento = None
+    try:
+        nacimiento = _parsear_fecha_opcional(fecha_nacimiento, "nacimiento", exigir_razonable=True)
+    except ValueError as exc:
+        errores.append(str(exc))
+    inicio_cobro = None
+    try:
+        inicio_cobro = _parsear_fecha_opcional(cobro_desde, "inicio de cobro", exigir_razonable=True)
     except ValueError as exc:
         errores.append(str(exc))
     if errores:
         return templates.TemplateResponse(request, "panel/atleta_form.html", {
             "user": user, "atleta": atleta, "pruebas": pruebas, "hoy": hoy(),
-            "errores": errores,
+            "errores": errores, "form": await request.form(),
         }, status_code=422)
 
     atleta.full_name = _texto(full_name, 150)
     atleta.email = email.strip().lower() or None
-    atleta.fecha_nacimiento = _fecha(fecha_nacimiento)
+    atleta.fecha_nacimiento = nacimiento
     atleta.documento = _texto(documento, 20)
     atleta.telefono = _texto(telefono, 30)
     atleta.categoria = _texto(categoria, 40)
@@ -509,7 +605,7 @@ async def guardar_edicion(
     atleta.contacto_emergencia = _texto(contacto_emergencia, 150)
     atleta.observaciones_medicas = observaciones_medicas.strip() or None
     atleta.cuota_mensual = _monto(cuota_mensual)
-    atleta.cobro_desde = _fecha(cobro_desde) or atleta.cobro_desde
+    atleta.cobro_desde = inicio_cobro or atleta.cobro_desde
     # El email repetido lo frena el índice único, no el chequeo de arriba: entre
     # que se consulta y que se graba puede entrar otro. El alta ya lo contemplaba;
     # la edición se caía con un 500.
@@ -520,6 +616,7 @@ async def guardar_edicion(
         return templates.TemplateResponse(request, "panel/atleta_form.html", {
             "user": user, "atleta": atleta, "pruebas": pruebas, "hoy": hoy(),
             "errores": ["Ese correo ya está en uso por otro atleta."],
+            "form": await request.form(),
         }, status_code=422)
     return RedirectResponse(url=f"/atletas/{atleta.id}", status_code=302)
 

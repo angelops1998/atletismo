@@ -13,7 +13,7 @@ from ..models.user import User
 from ..models.pago import Pago, METODOS
 from ..services import cobranza, grafico
 from ..tiempo import hoy, fecha_razonable
-from ..urls import ruta_interna
+from ..urls import con_parametro, ruta_interna
 
 router = APIRouter(prefix="/pagos", tags=["pagos"])
 
@@ -71,6 +71,7 @@ async def pagos(request: Request, db: Session = Depends(get_db)):
         "pendientes": pendientes,
         "metodos": METODOS,
         "hoy": hoy(),
+        "ok": request.query_params.get("ok") == "1",
         "error": request.query_params.get("error"),
     })
 
@@ -92,25 +93,46 @@ async def registrar(
     if not atleta:
         raise HTTPException(status_code=404, detail="No existe ese atleta.")
 
+    destino_base = ruta_interna(volver, "/pagos")
     mes = _periodo(periodo)
     if not mes:
-        return RedirectResponse(url="/pagos?error=periodo", status_code=302)
+        return RedirectResponse(
+            url=con_parametro(destino_base, "error", "periodo", quitar=("ok",)),
+            status_code=302,
+        )
     mes = cobranza.primer_dia(mes)
 
     importe = cobranza.parsear_monto(monto)
     if importe is not None and importe > MONTO_MAXIMO:
-        return RedirectResponse(url="/pagos?error=monto", status_code=302)
+        return RedirectResponse(
+            url=con_parametro(destino_base, "error", "monto", quitar=("ok",)),
+            status_code=302,
+        )
     if importe is None or importe <= 0:
         # Si no se escribe monto se toma la cuota del atleta: es lo normal, y
         # tener que tipearla en cada cobro es la mitad del trabajo de la pantalla.
         importe = Decimal(atleta.cuota_mensual or 0)
     if importe <= 0:
-        return RedirectResponse(url="/pagos?error=monto", status_code=302)
+        return RedirectResponse(
+            url=con_parametro(destino_base, "error", "monto", quitar=("ok",)),
+            status_code=302,
+        )
+
+    fecha_texto = (fecha_pago or "").strip()
+    if fecha_texto:
+        cuando = _fecha(fecha_texto)
+        if not cuando:
+            return RedirectResponse(
+                url=con_parametro(destino_base, "error", "fecha_pago", quitar=("ok",)),
+                status_code=302,
+            )
+    else:
+        cuando = hoy()
 
     pago = Pago(
         atleta_id=atleta.id,
         periodo=mes,
-        fecha_pago=_fecha(fecha_pago) or hoy(),
+        fecha_pago=cuando,
         monto=importe,
         metodo=metodo if metodo in METODOS else "efectivo",
         nota=nota.strip()[:200] or None,
@@ -122,9 +144,12 @@ async def registrar(
         # La restricción (atleta, período) evita cobrar dos veces el mismo mes,
         # que es el error clásico cuando el profesor carga los pagos de memoria.
         db.rollback()
-        return RedirectResponse(url="/pagos?error=duplicado", status_code=302)
+        return RedirectResponse(
+            url=con_parametro(destino_base, "error", "duplicado", quitar=("ok",)),
+            status_code=302,
+        )
 
-    destino = ruta_interna(volver, "/pagos")
+    destino = con_parametro(destino_base, "ok", "1", quitar=("error",))
     return RedirectResponse(url=destino, status_code=302)
 
 

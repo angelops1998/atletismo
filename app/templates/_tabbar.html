@@ -4,7 +4,7 @@
 <nav class="tabbar" aria-label="Navegación móvil">
     {% set ruta = request.url.path %}
     {% if user.role == 'profesor' %}
-        <a href="/panel" class="{{ 'activo' if ruta == '/panel' }}"{% if ruta == '/panel' %} aria-current="page"{% endif %}>{{ icono('panel') }}<span>Panel</span></a>
+        <a href="/panel" class="{{ 'activo' if ruta in ('/panel', '/inicio') }}"{% if ruta in ('/panel', '/inicio') %} aria-current="page"{% endif %}>{{ icono('panel') }}<span>Panel</span></a>
         <a href="/atletas" class="{{ 'activo' if ruta.startswith('/atletas') }}"{% if ruta.startswith('/atletas') %} aria-current="page"{% endif %}>{{ icono('atletas') }}<span>Atletas</span></a>
         <a href="/asistencia" class="{{ 'activo' if ruta.startswith('/asistencia') }}"{% if ruta.startswith('/asistencia') %} aria-current="page"{% endif %}>{{ icono('asistencia') }}<span>Asistencia</span></a>
         <a href="/marcas" class="{{ 'activo' if ruta.startswith('/marcas') }}"{% if ruta.startswith('/marcas') %} aria-current="page"{% endif %}>{{ icono('marcas') }}<span>Marcas</span></a>

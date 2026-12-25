@@ -44,14 +44,14 @@
 </div>
 {% endif %}
 
-<div class="seccion-titulo"><h2>Historial diario</h2></div>
+<div class="seccion-titulo"><h2>Historial diario</h2><span class="tenue">Más reciente primero</span></div>
 <div class="card">
-    {% if periodo.historial %}
-    {% call tabla_responsiva('Historial diario de partes', 'tabla-sticky-primera') %}
+    {% if periodo.historial_reciente %}
+    {% call tabla_responsiva('Historial diario de partes', 'tabla-sticky-primera tabla-historial-movil') %}
         <table>
             <thead><tr><th scope="col">Fecha</th><th scope="col">Bienestar</th><th scope="col">Sueño</th><th scope="col">Entrenamiento</th><th scope="col">Molestias</th><th scope="col">Carga diaria</th></tr></thead>
             <tbody>
-                {% for fila in periodo.historial %}
+                {% for fila in periodo.historial_reciente %}
                 {% set parte = fila.parte %}
                 <tr>
                     <th scope="row">
@@ -61,11 +61,11 @@
                            aria-label="Editar parte del {{ parte.fecha|fecha }}">Editar</a>
                         {% endif %}
                     </th>
-                    <td>{{ bienestar_diario(fila) }}</td>
-                    <td class="mono-num">{{ '%.1f h'|format(parte.horas_sueno) }}</td>
-                    <td>{{ entrenamiento(parte) }}</td>
-                    <td>{{ molestias(parte) }}</td>
-                    <td class="mono-num">{{ carga_ua(fila) }}</td>
+                    <td data-label="Bienestar">{{ bienestar_diario(fila) }}</td>
+                    <td class="mono-num" data-label="Sueño">{{ '%.1f h'|format(parte.horas_sueno) }}</td>
+                    <td data-label="Entrenamiento">{{ entrenamiento(parte) }}</td>
+                    <td data-label="Molestias">{{ molestias(parte) }}</td>
+                    <td class="mono-num" data-label="Carga diaria">{{ carga_ua(fila) }}</td>
                 </tr>
                 {% endfor %}
             </tbody>
@@ -78,7 +78,18 @@
 
 <div class="seccion-titulo"><h2>Mi asistencia</h2></div>
 {% call tarjeta() %}
-<p><strong>{{ presentes }}</strong> presentes de {{ tomadas }} listas tomadas en total.</p>
+<div class="kpis kpis-asistencia-atleta">
+    {{ kpi((asistencia_periodo.pct ~ '%') if asistencia_periodo.pct is not none else '—', 'Últimos ' ~ periodo.dias ~ ' días', (asistencia_periodo.presentes ~ ' de ' ~ asistencia_periodo.tomadas ~ ' listas') if asistencia_periodo.tomadas else 'Sin listas en este período', tono='ok' if asistencia_periodo.pct is not none and asistencia_periodo.pct >= 75 else ('atencion' if asistencia_periodo.pct is not none else '')) }}
+    {{ kpi((pct_total ~ '%') if pct_total is not none else '—', 'Total histórico', (presentes ~ ' de ' ~ tomadas ~ ' listas tomadas') if tomadas else 'Sin listas registradas') }}
+</div>
+{% if asistencia_periodo.tomadas %}
+<div class="item-chips" style="margin-top:10px">
+    {{ indicador('Presentes: ' ~ asistencia_periodo.presentes, 'ok') }}
+    {% if asistencia_periodo.justificados %}{{ indicador('Justificados: ' ~ asistencia_periodo.justificados, 'atencion') }}{% endif %}
+    {% if asistencia_periodo.ausentes %}{{ indicador('Ausentes: ' ~ asistencia_periodo.ausentes, 'mal') }}{% endif %}
+</div>
+{% endif %}
+<p class="apunte" style="margin-top:10px"><strong>{{ presentes }}</strong> presentes de {{ tomadas }} listas tomadas en total.</p>
 {% endcall %}
 
 <div class="seccion-titulo"><h2>Mis marcas</h2></div>

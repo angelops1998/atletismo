@@ -62,14 +62,30 @@
 </div>
 {% endif %}
 
-<div class="kpis">
-    {{ kpi(resumen_dia.presente, 'Presentes', 'en la vista actual', tono='ok' if resumen_dia.presente else '') }}
-    {{ kpi(resumen_dia.ausente, 'Ausentes', 'faltas marcadas', tono='mal' if resumen_dia.ausente else '') }}
-    {{ kpi(resumen_dia.justificado, 'Justificados', 'avisaron', tono='atencion' if resumen_dia.justificado else '') }}
-    {{ kpi(resumen_dia.sin_marcar, 'Sin marcar', (resumen_dia.no_editable ~ ' no aplican') if resumen_dia.no_editable else 'disponibles para tomar lista') }}
+<div class="kpis" data-asistencia-kpis aria-live="polite">
+    <div class="kpi {{ 'kpi-ok' if resumen_dia.presente else '' }}" data-asistencia-kpi="presente" data-kpi-tono="kpi-ok">
+        <div class="valor" data-kpi-valor>{{ resumen_dia.presente }}</div>
+        <div class="etiqueta">Presentes</div>
+        <div class="detalle">en la vista actual</div>
+    </div>
+    <div class="kpi {{ 'kpi-mal' if resumen_dia.ausente else '' }}" data-asistencia-kpi="ausente" data-kpi-tono="kpi-mal">
+        <div class="valor" data-kpi-valor>{{ resumen_dia.ausente }}</div>
+        <div class="etiqueta">Ausentes</div>
+        <div class="detalle">faltas marcadas</div>
+    </div>
+    <div class="kpi {{ 'kpi-atencion' if resumen_dia.justificado else '' }}" data-asistencia-kpi="justificado" data-kpi-tono="kpi-atencion">
+        <div class="valor" data-kpi-valor>{{ resumen_dia.justificado }}</div>
+        <div class="etiqueta">Justificados</div>
+        <div class="detalle">avisaron</div>
+    </div>
+    <div class="kpi" data-asistencia-kpi="sin_marcar">
+        <div class="valor" data-kpi-valor>{{ resumen_dia.sin_marcar }}</div>
+        <div class="etiqueta">Sin marcar</div>
+        <div class="detalle">{{ (resumen_dia.no_editable ~ ' no aplican') if resumen_dia.no_editable else 'disponibles para tomar lista' }}</div>
+    </div>
 </div>
 
-<form method="post" action="/asistencia{% if solo_filtros %}?{{ solo_filtros }}{% endif %}">
+<form method="post" action="/asistencia{% if solo_filtros %}?{{ solo_filtros }}{% endif %}" data-asistencia-form>
     {{ csrf_input(request) }}
     <input type="hidden" name="fecha" value="{{ dia }}">
 

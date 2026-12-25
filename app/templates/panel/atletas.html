@@ -17,91 +17,112 @@
 {% endblock %}
 
 {% block contenido %}
+{% set filtros_secundarios = (1 if categoria else 0) + (1 if estado != 'activos' else 0) + (1 if cuota else 0) + (1 if estado_parte else 0) + (1 if molestia else 0) + (1 if sintomas else 0) %}
 <form method="get" action="/atletas" class="card filtros-panel" aria-label="Filtros del padrón de atletas">
     <div class="card-body">
-        <div class="filtros-grupo">
-            <div class="filtros-grupo-titulo">Filtros del padrón y cuota (estado actual)</div>
-            <div class="filtros-grid">
-                <div class="campo">
-                    <label for="buscar-atleta">Buscar</label>
-                    <input id="buscar-atleta" type="search" name="q" value="{{ busqueda }}" placeholder="Nombre o usuario…">
-                </div>
-                <div class="campo">
-                    <label for="filtro-categoria">Categoría</label>
-                    <select id="filtro-categoria" name="categoria">
-                        <option value="">Todas</option>
-                        <option value="__sin__" {{ 'selected' if categoria == '__sin__' }}>Sin categoría</option>
-                        {% for cat in categorias %}
-                        <option value="{{ cat }}" {{ 'selected' if categoria == cat }}>{{ cat }}</option>
-                        {% endfor %}
-                    </select>
-                </div>
-                <div class="campo">
-                    <label for="filtro-estado">Estado en el club</label>
-                    <select id="filtro-estado" name="estado">
-                        <option value="activos" {{ 'selected' if estado == 'activos' }}>Activos</option>
-                        <option value="bajas" {{ 'selected' if estado == 'bajas' }}>Dados de baja</option>
-                        <option value="todos" {{ 'selected' if estado == 'todos' }}>Todos</option>
-                    </select>
-                </div>
-                <div class="campo">
-                    <label for="filtro-cuota">Cuota (al mes actual)</label>
-                    <select id="filtro-cuota" name="cuota">
-                        <option value="">Todas</option>
-                        <option value="debe" {{ 'selected' if cuota == 'debe' }}>Con deuda</option>
-                        <option value="al_dia" {{ 'selected' if cuota == 'al_dia' }}>Al día</option>
-                        <option value="sin_cuota" {{ 'selected' if cuota == 'sin_cuota' }}>Sin cuota asignada</option>
-                    </select>
-                </div>
+        <div class="filtros-grid filtros-grid-2">
+            <div class="campo">
+                <label for="buscar-atleta">Buscar</label>
+                <input id="buscar-atleta" type="search" name="q" value="{{ busqueda }}" placeholder="Nombre o usuario…">
+            </div>
+            <div class="campo">
+                <label for="fecha-atletas">Fecha del parte</label>
+                <input id="fecha-atletas" type="date" name="fecha" value="{{ fecha.isoformat() }}" required>
             </div>
         </div>
 
-        <div class="filtros-grupo">
-            <div class="filtros-grupo-titulo">Filtros del parte diario (solo para la fecha elegida)</div>
-            <div class="filtros-grid">
-                <div class="campo">
-                    <label for="fecha-atletas">Fecha</label>
-                    <input id="fecha-atletas" type="date" name="fecha" value="{{ fecha.isoformat() }}" required>
-                </div>
-                <div class="campo">
-                    <label for="filtro-parte">Estado del parte</label>
-                    <select id="filtro-parte" name="estado_parte">
-                        <option value="">Todos</option>
-                        <option value="cargado" {{ 'selected' if estado_parte == 'cargado' }}>Con parte enviado</option>
-                        <option value="pendiente" {{ 'selected' if estado_parte == 'pendiente' }}>Sin parte (pendiente)</option>
-                        <option value="entreno" {{ 'selected' if estado_parte == 'entreno' }}>Entrenó</option>
-                        <option value="descanso" {{ 'selected' if estado_parte == 'descanso' }}>Descanso (0 UA)</option>
-                        <option value="alta_desconocida" {{ 'selected' if estado_parte == 'alta_desconocida' }}>Alta desconocida</option>
-                        <option value="no_aplica" {{ 'selected' if estado_parte == 'no_aplica' }}>No aplica (baja / alta / futura)</option>
-                    </select>
-                </div>
-                <div class="campo">
-                    <label for="filtro-molestia">Molestias</label>
-                    <select id="filtro-molestia" name="molestia">
-                        <option value="">Todas</option>
-                        <option value="si" {{ 'selected' if molestia == 'si' }}>Con molestia</option>
-                        <option value="no" {{ 'selected' if molestia == 'no' }}>Sin molestia</option>
-                    </select>
-                </div>
-                <div class="campo">
-                    <label for="filtro-sintomas">Síntomas</label>
-                    <select id="filtro-sintomas" name="sintomas">
-                        <option value="">Todos</option>
-                        <option value="si" {{ 'selected' if sintomas == 'si' }}>Con síntomas</option>
-                        <option value="no" {{ 'selected' if sintomas == 'no' }}>Sin síntomas</option>
-                    </select>
-                </div>
-            </div>
-        </div>
-
+        {% set estado_qs -%}
+        fecha={{ fecha.isoformat() }}
+        {%- if busqueda %}&q={{ busqueda|urlencode }}{% endif -%}
+        {%- if categoria %}&categoria={{ categoria|urlencode }}{% endif -%}
+        {%- endset %}
         <div class="acciones">
             <button type="submit" class="btn btn-sm btn-primario">Aplicar filtros</button>
             {% if filtros_activos %}
             <a href="/atletas" class="btn btn-sm">Limpiar filtros</a>
             {% endif %}
-            <a href="/atletas?fecha={{ fecha.isoformat() }}&estado=activos" class="btn btn-sm {{ 'btn-primario' if estado == 'activos' and not filtros_activos }}">Solo activos</a>
-            <a href="/atletas?fecha={{ fecha.isoformat() }}&estado=bajas" class="btn btn-sm {{ 'btn-primario' if estado == 'bajas' }}">Dados de baja</a>
+            <a href="/atletas?{{ estado_qs }}&estado=activos" class="btn btn-sm"{% if estado == 'activos' %} aria-current="page"{% endif %}>Solo activos</a>
+            <a href="/atletas?{{ estado_qs }}&estado=bajas" class="btn btn-sm"{% if estado == 'bajas' %} aria-current="page"{% endif %}>Dados de baja</a>
         </div>
+
+        <details class="filtros-avanzados"{% if filtros_secundarios %} open{% endif %}>
+            <summary class="filtros-avanzados-resumen">
+                <span>Filtros avanzados</span>
+                {% if filtros_secundarios %}
+                <span class="chip chip-tartan">{{ filtros_secundarios }} activo{{ 's' if filtros_secundarios != 1 }}</span>
+                {% else %}
+                <span class="tenue">Categoría, estado, cuota y parte diario</span>
+                {% endif %}
+            </summary>
+            <div class="filtros-avanzados-cuerpo">
+                <div class="filtros-grupo">
+                    <div class="filtros-grupo-titulo">Filtros del padrón y cuota (estado actual)</div>
+                    <div class="filtros-grid filtros-grid-3">
+                        <div class="campo">
+                            <label for="filtro-categoria">Categoría</label>
+                            <select id="filtro-categoria" name="categoria">
+                                <option value="">Todas</option>
+                                <option value="__sin__" {{ 'selected' if categoria == '__sin__' }}>Sin categoría</option>
+                                {% for cat in categorias %}
+                                <option value="{{ cat }}" {{ 'selected' if categoria == cat }}>{{ cat }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="campo">
+                            <label for="filtro-estado">Estado en el club</label>
+                            <select id="filtro-estado" name="estado">
+                                <option value="activos" {{ 'selected' if estado == 'activos' }}>Activos</option>
+                                <option value="bajas" {{ 'selected' if estado == 'bajas' }}>Dados de baja</option>
+                                <option value="todos" {{ 'selected' if estado == 'todos' }}>Todos</option>
+                            </select>
+                        </div>
+                        <div class="campo">
+                            <label for="filtro-cuota">Cuota (al mes actual)</label>
+                            <select id="filtro-cuota" name="cuota">
+                                <option value="">Todas</option>
+                                <option value="debe" {{ 'selected' if cuota == 'debe' }}>Con deuda</option>
+                                <option value="al_dia" {{ 'selected' if cuota == 'al_dia' }}>Al día</option>
+                                <option value="sin_cuota" {{ 'selected' if cuota == 'sin_cuota' }}>Sin cuota asignada</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="filtros-grupo">
+                    <div class="filtros-grupo-titulo">Filtros del parte diario (solo para la fecha elegida)</div>
+                    <div class="filtros-grid filtros-grid-3">
+                        <div class="campo">
+                            <label for="filtro-parte">Estado del parte</label>
+                            <select id="filtro-parte" name="estado_parte">
+                                <option value="">Todos</option>
+                                <option value="cargado" {{ 'selected' if estado_parte == 'cargado' }}>Con parte enviado</option>
+                                <option value="pendiente" {{ 'selected' if estado_parte == 'pendiente' }}>Sin parte (pendiente)</option>
+                                <option value="entreno" {{ 'selected' if estado_parte == 'entreno' }}>Entrenó</option>
+                                <option value="descanso" {{ 'selected' if estado_parte == 'descanso' }}>Descanso (0 UA)</option>
+                                <option value="alta_desconocida" {{ 'selected' if estado_parte == 'alta_desconocida' }}>Alta desconocida</option>
+                                <option value="no_aplica" {{ 'selected' if estado_parte == 'no_aplica' }}>No aplica (baja / alta / futura)</option>
+                            </select>
+                        </div>
+                        <div class="campo">
+                            <label for="filtro-molestia">Molestias</label>
+                            <select id="filtro-molestia" name="molestia">
+                                <option value="">Todas</option>
+                                <option value="si" {{ 'selected' if molestia == 'si' }}>Con molestia</option>
+                                <option value="no" {{ 'selected' if molestia == 'no' }}>Sin molestia</option>
+                            </select>
+                        </div>
+                        <div class="campo">
+                            <label for="filtro-sintomas">Síntomas</label>
+                            <select id="filtro-sintomas" name="sintomas">
+                                <option value="">Todos</option>
+                                <option value="si" {{ 'selected' if sintomas == 'si' }}>Con síntomas</option>
+                                <option value="no" {{ 'selected' if sintomas == 'no' }}>Sin síntomas</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </details>
     </div>
 </form>
 

@@ -469,6 +469,69 @@ h3 { font-size: 16px; font-weight: 700; }
     gap: 10px;
 }
 .filtros-grid .campo { margin-bottom: 0; }
+.filtros-avanzados {
+    border: 1px solid var(--linea);
+    border-radius: var(--r-sm);
+    background: var(--superficie-2);
+    padding: 10px 12px;
+}
+.filtros-avanzados-resumen {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--tinta);
+    cursor: pointer;
+}
+.filtros-avanzados-cuerpo {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--linea);
+    display: grid;
+    gap: 12px;
+}
+.nota-desplegable {
+    border: 1px solid #31506A;
+    border-radius: var(--r-sm);
+    background: var(--info-tint);
+    color: var(--info);
+    padding: 10px 14px;
+    font-size: 13.5px;
+    line-height: 1.45;
+}
+.nota-desplegable > summary {
+    font-weight: 700;
+    cursor: pointer;
+}
+.nota-desplegable-cuerpo {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid rgba(140, 200, 255, .2);
+    display: grid;
+    gap: 6px;
+}
+.nota-desplegable-cuerpo p { margin: 0; }
+.campo-password {
+    display: flex;
+    align-items: stretch;
+    gap: 6px;
+}
+.campo-password input {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.btn-toggle-password {
+    flex: 0 0 auto;
+    min-height: 46px;
+    padding: 0 12px;
+    white-space: nowrap;
+}
+.kpis-asistencia-atleta {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
 .acciones-rapidas {
     display: flex;
     flex-wrap: wrap;
@@ -708,11 +771,12 @@ fieldset { border: none; }
 }
 .escala label .n { font-size: 19px; font-weight: 800; line-height: 1; }
 .escala label .txt {
-    font-size: 9.5px;
+    font-size: 11px;
     font-weight: 600;
     color: var(--tenue);
-    line-height: 1.15;
+    line-height: 1.2;
     letter-spacing: -.1px;
+    overflow-wrap: anywhere;
 }
 .escala input:checked + label {
     border-color: var(--tartan);
@@ -745,8 +809,9 @@ fieldset { border: none; }
     --rpe-4: #E2BE68;
     --rpe-5: #C2245A;
 }
-.escala-rpe label { min-height: 58px; border-top-width: 4px; }
-.escala-rpe label .txt { font-size: 9px; }
+.escala-rpe { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.escala-rpe label { min-height: 56px; padding: 8px 6px; border-top-width: 4px; }
+.escala-rpe label .txt { font-size: 11.5px; line-height: 1.2; }
 .escala-rpe label.rpe-1 { border-top-color: var(--rpe-1); }
 .escala-rpe label.rpe-2 { border-top-color: var(--rpe-2); }
 .escala-rpe label.rpe-3 { border-top-color: var(--rpe-3); }
@@ -1415,15 +1480,100 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 }
 .wa-flotante svg { width: 28px; height: 28px; fill: #fff; }
 
+@media (max-width: 699px) {
+    .tabla-historial-movil.tabla-sticky-primera th:first-child,
+    .tabla-historial-movil.tabla-sticky-primera td:first-child {
+        position: static;
+        left: auto;
+        z-index: auto;
+        box-shadow: none;
+        background: transparent;
+    }
+    .tabla-historial-movil table,
+    .tabla-historial-movil tbody,
+    .tabla-historial-movil tr,
+    .tabla-historial-movil th,
+    .tabla-historial-movil td {
+        display: block;
+        width: 100%;
+    }
+    .tabla-historial-movil thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+    }
+    .tabla-historial-movil tbody {
+        display: grid;
+        gap: 10px;
+        padding: 10px;
+    }
+    .tabla-historial-movil tbody tr {
+        background: #1B191C;
+        border: 1px solid var(--linea);
+        border-radius: var(--r-sm);
+        padding: 10px 12px;
+    }
+    .tabla-historial-movil tbody tr:hover {
+        background: #1B191C;
+    }
+    .tabla-historial-movil tbody th[scope="row"] {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 0 0 8px;
+        margin-bottom: 6px;
+        border-bottom: 1px solid var(--linea);
+        font-size: 14px;
+        text-transform: none;
+        letter-spacing: 0;
+        color: var(--tinta);
+        white-space: normal;
+    }
+    .tabla-historial-movil .parte-editar {
+        margin-top: 0;
+    }
+    .tabla-historial-movil tbody td {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 5px 0;
+        border-bottom: 1px solid rgba(255,255,255,.05);
+        text-align: right;
+    }
+    .tabla-historial-movil tbody td:last-child {
+        border-bottom: none;
+        padding-bottom: 0;
+    }
+    .tabla-historial-movil tbody td::before {
+        content: attr(data-label);
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--tenue);
+        text-align: left;
+        flex: 0 0 auto;
+    }
+}
+
 /* ============================================================
    ≥ 700px — tablet: las grillas se abren
    ============================================================ */
 @media (min-width: 700px) {
     .kpis { grid-template-columns: repeat(4, 1fr); }
+    .kpis-asistencia-atleta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .fila-3 { grid-template-columns: repeat(3, 1fr); }
     .grilla { grid-template-columns: repeat(2, 1fr); }
     .binario-4 { grid-template-columns: repeat(4, 1fr); }
     .escala-10 { grid-template-columns: repeat(10, 1fr); }
+    .escala-rpe { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    .escala-rpe label .txt { font-size: 11px; }
     .estados { grid-template-columns: repeat(4, 1fr); }
     .hero { padding: 70px 32px 64px; }
     .hero h1 { font-size: 60px; }
@@ -1434,6 +1584,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
     .barra { padding: 12px 24px; }
     .escala label .txt { font-size: 11px; }
     .filtros-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .filtros-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 /* ============================================================
@@ -1446,6 +1597,9 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
     .solo-escritorio { display: block; }
     .solo-movil { display: none; }
     .filtros-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .filtros-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .filtros-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .escala-rpe { grid-template-columns: repeat(10, minmax(0, 1fr)); }
     .pantalla { padding: 26px 32px 60px; }
     :root { --tabbar: 0px; }
 
@@ -1497,7 +1651,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
         height: 20px;
         padding: 0 6px;
         border-radius: 10px;
-        background: var(--mal);
+        background: var(--brand-crimson);
         color: #fff;
         font-size: 11px;
         font-weight: 700;
@@ -1569,7 +1723,9 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
         --info-tint: #eaf3fb;
     }
     .skip-link, .rail, .tabbar, .menu-movil, .barra-acciones, .acciones, .wa-flotante,
-    .filtros-fecha, .filtros-barra, .filtros-presets, .paginacion, .btn, form[data-confirmar] {
+    .filtros-fecha, .filtros-barra, .filtros-presets, .filtros-panel, .filtros-avanzados,
+    .comparar-selector, .exportacion-panel, .ficha-indice, .volver, .paginacion, .btn,
+    [data-imprimir], form[data-confirmar] {
         display: none !important;
     }
     body { background: #fff; color: #171516; }
