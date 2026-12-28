@@ -109,11 +109,43 @@
     <h2>Entrenamiento y descanso del día</h2>
     <span class="tenue">{{ entrenaron }} entrenaron · {{ no_entrenaron }} descanso</span>
 </div>
+{% if pulso_dia and (pulso_dia.duracion_media is not none or pulso_dia.rpe_medio is not none or pulso_dia.carga_media is not none) %}
+<div class="card pulso-dia">
+    <div class="card-body">
+        <div class="pulso-dia-fila">
+            <span class="pulso-dia-titulo">Pulso del entrenamiento del día</span>
+            <div class="item-chips">
+                {% if pulso_dia.duracion_media is not none %}{{ indicador('Duración media: ' ~ pulso_dia.duracion_media ~ ' min', 'tartan') }}{% endif %}
+                {% if pulso_dia.rpe_medio is not none %}{{ indicador('RPE medio: ' ~ pulso_dia.rpe_medio ~ '/10', 'info') }}{% endif %}
+                {% if pulso_dia.carga_media is not none %}{{ indicador('Carga media: ' ~ pulso_dia.carga_media ~ ' UA', 'ok') }}{% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
 {% if reportes %}
-<div class="card"><div class="lista">
+<div class="card" data-lista-filtrable="reportes-dia">
+    <div class="filtro-lista-dia" data-filtro-controles hidden>
+        <div class="filtro-lista-chips" role="group" aria-label="Filtrar partes del día">
+            <button type="button" class="btn btn-sm btn-primario" data-filtro-estado="todos" aria-pressed="true">Todos ({{ reportes|length }})</button>
+            <button type="button" class="btn btn-sm" data-filtro-estado="entreno" aria-pressed="false">Entrenaron ({{ entrenaron }})</button>
+            <button type="button" class="btn btn-sm" data-filtro-estado="descanso" aria-pressed="false">Descanso ({{ no_entrenaron }})</button>
+            <button type="button" class="btn btn-sm" data-filtro-estado="incidencia" aria-pressed="false">Con incidencia ({{ con_alerta|length }})</button>
+        </div>
+        <div class="filtro-lista-buscar">
+            <label for="buscar-reporte-dia" class="sr-only">Buscar atleta en el día</label>
+            <input id="buscar-reporte-dia" type="search" data-filtro-buscar placeholder="Buscar atleta en este día…">
+        </div>
+    </div>
+    <div class="lista" data-filtro-lista>
     {% for r in reportes %}
     {% set carga_r = carga_diaria(r) %}
-    <a href="/atletas/{{ r.atleta_id }}?desde={{ fecha.isoformat() }}&hasta={{ fecha.isoformat() }}&detalle={{ r.id }}#reporte-{{ r.id }}" class="item">
+    <a href="/atletas/{{ r.atleta_id }}?desde={{ fecha.isoformat() }}&hasta={{ fecha.isoformat() }}&detalle={{ r.id }}#reporte-{{ r.id }}"
+       class="item"
+       data-filtro-item
+       data-item-nombre="{{ atletas_por_id[r.atleta_id].nombre|lower }}"
+       data-item-estado="{{ 'entreno' if r.entreno_hoy else 'descanso' }}"
+       data-item-incidencia="{{ 'si' if (r.hay_molestia or r.sintomas_enfermedad) else 'no' }}">
         <span class="avatar {{ 'avatar-mal' if (r.hay_molestia or r.sintomas_enfermedad) else ('avatar-ok' if r.entreno_hoy else '') }}">{{ atletas_por_id[r.atleta_id].nombre[0] }}</span>
         <div class="item-txt">
             <div class="item-nombre">{{ atletas_por_id[r.atleta_id].nombre }}</div>
@@ -135,7 +167,9 @@
         <span class="item-fin">{{ r.fecha|fecha_corta }}</span>
     </a>
     {% endfor %}
-</div></div>
+    </div>
+    <p class="apunte filtro-lista-vacio" data-filtro-vacio hidden>Ningún atleta coincide con el filtro elegido.</p>
+</div>
 {% else %}
 <div class="card"><div class="card-body">{{ estado_vacio('No hay partes diarios enviados para ' ~ (fecha|fecha_corta) ~ '.', 'parte', compacto=true) }}</div></div>
 {% endif %}
@@ -144,9 +178,15 @@
 <p class="apunte">Alta desconocida · {{ sin_cargar_alta_desconocida }} sin parte.</p>
 {% endif %}
 {% if not es_fecha_futura and sin_cargar %}
-<div class="seccion-titulo">
+<div class="seccion-titulo panel-pendientes-cab">
     <h2>Sin parte diario para {{ fecha|fecha_corta }}</h2>
-    <span class="tenue">{{ sin_cargar|length }} pendientes</span>
+    <div class="acciones">
+        <span class="tenue">{{ sin_cargar|length }} pendientes</span>
+        <button type="button" class="btn btn-sm"
+                data-copiar-texto="Recordatorio de parte diario ({{ fecha|fecha_corta }}): faltan cargar {{ sin_cargar|map(attribute='nombre')|join(', ') }}."
+                data-copiar-estado="estado-copia-pendientes">Copiar recordatorio</button>
+        <span id="estado-copia-pendientes" class="tenue" role="status" aria-live="polite"></span>
+    </div>
 </div>
 <div class="card"><div class="lista">
     {% for a in sin_cargar %}

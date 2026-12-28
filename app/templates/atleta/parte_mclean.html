@@ -80,6 +80,17 @@
     <input type="hidden" name="discard_token" value="{{ discard_token }}">
     {% endif %}
 
+    <div class="progreso-parte" data-progreso-parte hidden aria-live="polite">
+        <div class="progreso-parte-cab">
+            <strong data-progreso-texto>Completado: 0 de 5 bloques</strong>
+            <span class="tenue" data-progreso-faltantes></span>
+        </div>
+        <div class="progreso-barra" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"
+             aria-label="Avance del parte diario" data-progreso-barra>
+            <span class="progreso-barra-relleno" data-progreso-relleno></span>
+        </div>
+    </div>
+
     <!-- A · Bienestar McLean -->
     <div class="card">
         <div class="card-head">
@@ -103,10 +114,24 @@
         <div class="card-body">
             <div class="campo">
                 <label for="horas_sueno">Horas de sueño por noche</label>
+                {% set sueno_actual = dato('horas_sueno')|trim %}
+                <div class="presets-rapidos" role="group" aria-label="Horas de sueño frecuentes">
+                    {% for h in sueno_presets %}
+                    <button type="button" class="btn btn-sm preset-btn"
+                            data-preset-target="horas_sueno" data-preset-valor="{{ h }}"
+                            aria-pressed="{{ 'true' if sueno_actual == h else 'false' }}">{{ h }} h</button>
+                    {% endfor %}
+                    <button type="button" class="btn btn-sm preset-ajuste"
+                            data-preset-target="horas_sueno" data-preset-delta="-0.5"
+                            aria-label="Restar media hora de sueño">-0.5 h</button>
+                    <button type="button" class="btn btn-sm preset-ajuste"
+                            data-preset-target="horas_sueno" data-preset-delta="0.5"
+                            aria-label="Sumar media hora de sueño">+0.5 h</button>
+                </div>
                 <input type="number" id="horas_sueno" name="horas_sueno" step="0.1"
                        min="0" max="24" inputmode="decimal" required
-                       value="{{ dato('horas_sueno') }}" placeholder="7.5">
-                <p class="ayuda">Ejemplo: 7,5 o 7.5. Rango permitido: 0 a 24 horas.</p>
+                       value="{{ sueno_actual }}" placeholder="7.5">
+                <p class="ayuda">Elegí una opción rápida o escribí el valor exacto (ejemplo: 7.5). Rango: 0 a 24 horas.</p>
             </div>
         </div>
     </div>
@@ -123,23 +148,47 @@
                 {{ binario('entreno_hoy', entreno, abre='bloque-entrenamiento', requerido=true) }}
             </fieldset>
             <div id="bloque-entrenamiento" class="condicional {{ 'abierto' if entreno == 'si' }}">
-                <div class="campo">
-                    <label for="tipo_entrenamiento_diario">Tipo de entrenamiento (obligatorio si entrenaste)</label>
-                    <select name="tipo_entrenamiento_diario" id="tipo_entrenamiento_diario" data-requerido-condicional>
-                        <option value="">Elegí una opción</option>
-                        {% for codigo, etiqueta in session_types %}<option value="{{ codigo }}" {{ 'selected' if dato('tipo_entrenamiento_diario')|trim == codigo }}>{{ etiqueta }}</option>{% endfor %}
-                    </select>
-                </div>
+                <fieldset class="campo campo-grupo">
+                    <legend class="lbl">Tipo de entrenamiento (obligatorio si entrenaste)</legend>
+                    {% set tipo_sel = dato('tipo_entrenamiento_diario')|trim %}
+                    <div class="binario binario-4">
+                        {% for codigo, etiqueta in session_types %}
+                        <input type="radio" id="tipo_entrenamiento_{{ codigo }}" name="tipo_entrenamiento_diario"
+                               value="{{ codigo }}" data-requerido-condicional
+                               {{ 'checked' if tipo_sel == codigo }}>
+                        <label for="tipo_entrenamiento_{{ codigo }}">{{ etiqueta }}</label>
+                        {% endfor %}
+                    </div>
+                </fieldset>
                 <fieldset class="campo campo-grupo">
                     <legend class="lbl">Valoración sesión RPE 1–10 (obligatorio si entrenaste)</legend>
                     {{ escala_rpe('rpe_diario', dato('rpe_diario'), rpe_escala, rpe_franjas, requerido_condicional=true) }}
                 </fieldset>
                 <div class="campo">
                     <label for="duracion_total_min">Duración total del entrenamiento (minutos, obligatorio si entrenaste)</label>
+                    {% set duracion_actual = dato('duracion_total_min')|trim %}
+                    <div class="presets-rapidos" role="group" aria-label="Duraciones predeterminadas de entrenamiento">
+                        {% for mins in duracion_presets %}
+                        <button type="button" class="btn btn-sm preset-btn"
+                                data-preset-target="duracion_total_min" data-preset-valor="{{ mins }}"
+                                aria-pressed="{{ 'true' if duracion_actual == (mins|string) else 'false' }}">{{ mins }} min</button>
+                        {% endfor %}
+                        {% if ultimo_entreno and ultimo_entreno.duracion_min not in duracion_presets %}
+                        <button type="button" class="btn btn-sm preset-btn preset-ultimo"
+                                data-preset-target="duracion_total_min" data-preset-valor="{{ ultimo_entreno.duracion_min }}"
+                                aria-pressed="{{ 'true' if duracion_actual == (ultimo_entreno.duracion_min|string) else 'false' }}">Último: {{ ultimo_entreno.duracion_min }} min</button>
+                        {% endif %}
+                        <button type="button" class="btn btn-sm preset-ajuste"
+                                data-preset-target="duracion_total_min" data-preset-delta="-15"
+                                aria-label="Restar 15 minutos">-15 min</button>
+                        <button type="button" class="btn btn-sm preset-ajuste"
+                                data-preset-target="duracion_total_min" data-preset-delta="15"
+                                aria-label="Sumar 15 minutos">+15 min</button>
+                    </div>
                     <input type="number" id="duracion_total_min" name="duracion_total_min" min="1" max="1440" step="1"
                            inputmode="numeric" data-requerido-condicional aria-describedby="ayuda-duracion"
-                           value="{{ dato('duracion_total_min') }}">
-                    <p class="ayuda" id="ayuda-duracion">Incluí calentamiento, descansos, trabajo principal y vuelta a la calma. Enteros entre 1 y 1440 minutos.</p>
+                           value="{{ duracion_actual }}" placeholder="60">
+                    <p class="ayuda" id="ayuda-duracion">Elegí un tiempo rápido (como 60 o 90 min) o escribí los minutos exactos. Incluí calentamiento, descansos, trabajo principal y vuelta a la calma (1 a 1440 min).{% if ultimo_entreno %} Tu último entrenamiento registrado fue {% if ultimo_entreno.tipo_etiqueta %}{{ ultimo_entreno.tipo_etiqueta }} · {% endif %}{{ ultimo_entreno.duracion_min }} min.{% endif %}</p>
                 </div>
                 {{ carga_previa() }}
                 {% if parte and parte.rpe_diario is none %}<p class="ayuda">RPE diario: No registrado.</p>{% endif %}

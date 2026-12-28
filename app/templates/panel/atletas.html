@@ -45,6 +45,22 @@
             <a href="/atletas?{{ estado_qs }}&estado=bajas" class="btn btn-sm"{% if estado == 'bajas' %} aria-current="page"{% endif %}>Dados de baja</a>
         </div>
 
+        <nav class="atajos-rapidos-atletas" aria-label="Filtros rápidos del día y cuota">
+            <span class="tenue">Atajos:</span>
+            <a href="/atletas?{{ estado_qs }}&estado={{ estado }}&estado_parte=pendiente"
+               class="btn btn-sm{{ ' btn-primario' if estado_parte == 'pendiente' }}"
+               {% if estado_parte == 'pendiente' %}aria-current="page"{% endif %}>Sin parte</a>
+            <a href="/atletas?{{ estado_qs }}&estado={{ estado }}&molestia=si"
+               class="btn btn-sm{{ ' btn-primario' if molestia == 'si' }}"
+               {% if molestia == 'si' %}aria-current="page"{% endif %}>Con molestia</a>
+            <a href="/atletas?{{ estado_qs }}&estado={{ estado }}&sintomas=si"
+               class="btn btn-sm{{ ' btn-primario' if sintomas == 'si' }}"
+               {% if sintomas == 'si' %}aria-current="page"{% endif %}>Con síntomas</a>
+            <a href="/atletas?{{ estado_qs }}&estado={{ estado }}&cuota=debe"
+               class="btn btn-sm{{ ' btn-primario' if cuota == 'debe' }}"
+               {% if cuota == 'debe' %}aria-current="page"{% endif %}>Con deuda</a>
+        </nav>
+
         <details class="filtros-avanzados"{% if filtros_secundarios %} open{% endif %}>
             <summary class="filtros-avanzados-resumen">
                 <span>Filtros avanzados</span>

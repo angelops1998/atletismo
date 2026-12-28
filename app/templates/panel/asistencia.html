@@ -93,7 +93,11 @@
         <div class="card-head">
             <h3>{{ filas|length }} atleta{{ 's' if filas|length != 1 }}</h3>
             {% if filas|selectattr("editable")|list %}
-            <button type="button" class="btn btn-sm" data-todos-presentes>Todos presentes</button>
+            <div class="acciones">
+                <button type="button" class="btn btn-sm" data-todos-presentes>Todos presentes</button>
+                <button type="button" class="btn btn-sm" data-resto-ausente>Resto ausente</button>
+                <button type="button" class="btn btn-sm btn-fantasma" data-limpiar-asistencia>Limpiar</button>
+            </div>
             {% endif %}
         </div>
         {% if filas %}

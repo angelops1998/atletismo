@@ -252,3 +252,138 @@ def test_css_contraste_globo_escalas_moviles_y_reglas_impresion():
     # 4) Regla móvil <700px para historial de /mis-datos desactiva sticky invasivo
     assert "@media (max-width: 699px)" in css
     assert ".tabla-historial-movil" in css
+
+    # 5) Elementos ocultos progresivamente respetan el atributo [hidden]
+    assert ".item[hidden]" in css
+    assert ".filtro-lista-dia[hidden]" in css
+
+
+def test_parte_presets_tiempos_entrenamiento_sueno_y_progreso_sin_js_inline(client, db):
+    atleta = crear_usuario(db, username="atl_ux_presets", full_name="Camila Presets")
+    hoy = tiempo.hoy()
+    # Registro previo con duración no estándar (105 min) para comprobar sugerencia dinámica "Último"
+    diario(db, atleta, hoy - timedelta(days=1), rpe=7, minutos=105, tipo_entrenamiento_diario="velocidad")
+    db.commit()
+    entrar(client, atleta)
+
+    r = client.get("/parte")
+    assert r.status_code == 200
+    html = r.text
+    _sin_eventos_inline(html)
+
+    # Presets de duración incluyendo 60 min y 90 min + ajustes +/-15 y botón "Último: 105 min"
+    for mins in (30, 45, 60, 75, 90, 120):
+        assert f'data-preset-target="duracion_total_min" data-preset-valor="{mins}"' in html
+        assert f">{mins} min</button>" in html
+    assert 'data-preset-target="duracion_total_min" data-preset-valor="105"' in html
+    assert "Último: 105 min" in html
+    assert "Velocidad · 105 min" in html
+    assert 'data-preset-target="duracion_total_min" data-preset-delta="-15"' in html
+    assert 'data-preset-target="duracion_total_min" data-preset-delta="15"' in html
+
+    # Presets de horas de sueño + ajustes +/-0.5
+    for horas in ("6", "7", "7.5", "8", "9"):
+        assert f'data-preset-target="horas_sueno" data-preset-valor="{horas}"' in html
+    assert 'data-preset-target="horas_sueno" data-preset-delta="-0.5"' in html
+    assert 'data-preset-target="horas_sueno" data-preset-delta="0.5"' in html
+
+    # Tipo de entrenamiento como radios táctiles de un toque
+    for codigo in ("aerobico", "lactico", "velocidad", "fuerza"):
+        assert f'type="radio" id="tipo_entrenamiento_{codigo}" name="tipo_entrenamiento_diario"' in html
+
+    # Indicador de avance progresivo
+    assert "data-progreso-parte" in html
+    assert "data-progreso-barra" in html
+
+    js = JS_PATH.read_text(encoding="utf-8")
+    assert "[data-preset-target]" in js
+    assert "[data-progreso-parte]" in js
+
+
+def test_inicio_atleta_muestra_tira_semanal_y_acceso_pendiente(client, db):
+    hoy = tiempo.hoy()
+    atleta = crear_usuario(
+        db,
+        username="atl_ux_inicio",
+        full_name="Mateo Constancia",
+        fecha_alta=hoy - timedelta(days=10),
+    )
+    # Carga hoy pero deja pendiente ayer
+    diario(db, atleta, hoy, rpe=6, minutos=60, tipo_entrenamiento_diario="aerobico")
+    db.commit()
+    entrar(client, atleta)
+
+    r = client.get("/inicio")
+    assert r.status_code == 200
+    html = r.text
+    _sin_eventos_inline(html)
+    assert "Constancia semanal" in html
+    assert "1/7" in html
+    assert 'class="tira-semana"' in html
+    ayer = hoy - timedelta(days=1)
+    assert f'/parte?fecha={ayer.isoformat()}' in html
+    assert "Completar día pendiente" in html
+
+
+def test_panel_pulso_del_dia_filtro_instantaneo_y_recordatorio_entrenador(client, db):
+    profe = crear_usuario(db, username="profe_ux_panel", role="profesor")
+    hoy = tiempo.hoy()
+    a1 = crear_usuario(db, username="atl_p1", full_name="Sofía Entreno", fecha_alta=hoy - timedelta(days=5))
+    a2 = crear_usuario(db, username="atl_p2", full_name="Bruno Descanso", fecha_alta=hoy - timedelta(days=5))
+    a3 = crear_usuario(db, username="atl_p3", full_name="Elena Pendiente", fecha_alta=hoy - timedelta(days=5))
+    diario(db, a1, hoy, rpe=8, minutos=90, tipo_entrenamiento_diario="fuerza")
+    diario(db, a2, hoy, entreno=False, rpe=None, minutos=None)
+    db.commit()
+    entrar(client, profe)
+
+    r = client.get("/panel", params={"fecha": hoy.isoformat()})
+    assert r.status_code == 200
+    html = r.text
+    _sin_eventos_inline(html)
+
+    # Pulso del entrenamiento del día (90 min, RPE 8.0/10, Carga 720 UA)
+    assert "Pulso del entrenamiento del día" in html
+    assert "Duración media: 90 min" in html
+    assert "RPE medio: 8.0/10" in html
+    assert "Carga media: 720 UA" in html
+
+    # Controles progresivos de filtro instantáneo en /panel
+    assert 'data-lista-filtrable="reportes-dia"' in html
+    assert 'data-filtro-estado="entreno"' in html
+    assert 'data-filtro-estado="descanso"' in html
+    assert 'data-filtro-estado="incidencia"' in html
+    assert "data-filtro-buscar" in html
+
+    # Botón para copiar recordatorio de pendientes
+    assert "Copiar recordatorio" in html
+    assert "data-copiar-texto=" in html
+    assert "Elena Pendiente" in html
+
+    js = JS_PATH.read_text(encoding="utf-8")
+    assert "[data-lista-filtrable]" in js
+    assert "[data-copiar-texto]" in js
+
+
+def test_atletas_atajos_rapidos_y_asistencia_acciones_masivas(client, db):
+    profe = crear_usuario(db, username="profe_ux_atajos", role="profesor")
+    crear_usuario(db, username="atl_ux_atajo", full_name="Diego Rápido")
+    db.commit()
+    entrar(client, profe)
+
+    r_atl = client.get("/atletas")
+    assert r_atl.status_code == 200
+    _sin_eventos_inline(r_atl.text)
+    assert 'class="atajos-rapidos-atletas"' in r_atl.text
+    for filtro in ("estado_parte=pendiente", "molestia=si", "sintomas=si", "cuota=debe"):
+        assert filtro in r_atl.text
+
+    r_asist = client.get("/asistencia")
+    assert r_asist.status_code == 200
+    _sin_eventos_inline(r_asist.text)
+    assert "data-todos-presentes" in r_asist.text
+    assert "data-resto-ausente" in r_asist.text
+    assert "data-limpiar-asistencia" in r_asist.text
+
+    js = JS_PATH.read_text(encoding="utf-8")
+    assert "[data-resto-ausente]" in js
+    assert "[data-limpiar-asistencia]" in js

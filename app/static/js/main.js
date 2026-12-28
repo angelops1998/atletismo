@@ -174,6 +174,27 @@
       actualizarKpisAsistencia();
     });
   }
+  var restoAusente = document.querySelector("[data-resto-ausente]");
+  if (restoAusente && asistenciaForm) {
+    restoAusente.addEventListener("click", function () {
+      asistenciaForm.querySelectorAll(".estados-asistencia").forEach(function (grupo) {
+        var marcado = grupo.querySelector('input[type="radio"]:checked');
+        if (!marcado || marcado.value === "") {
+          var aus = grupo.querySelector('input[type="radio"][value="ausente"]');
+          if (aus) aus.checked = true;
+        }
+      });
+      actualizarKpisAsistencia();
+    });
+  }
+  var limpiarAsistencia = document.querySelector("[data-limpiar-asistencia]");
+  if (limpiarAsistencia && asistenciaForm) {
+    limpiarAsistencia.addEventListener("click", function () {
+      asistenciaForm.querySelectorAll('.estados-asistencia input[type="radio"][value=""]')
+        .forEach(function (r) { r.checked = true; });
+      actualizarKpisAsistencia();
+    });
+  }
 
   // 6) Menú "Más" integrado en la barra móvil: sincroniza aria-expanded y cierra
   //    con Escape o clic externo sin impedir el funcionamiento nativo sin JS.
@@ -265,5 +286,228 @@
       sincronizar();
     });
     sincronizar();
+  });
+
+  // 10) Presets rápidos (tiempos de entrenamiento y horas de sueño) + ajustes +/-.
+  //     Rellenan el input numérico y disparan input/change para actualizar la carga UA
+  //     y el avance del parte sin requerir teclado en móvil.
+  var presetInputs = {};
+  document.querySelectorAll("[data-preset-target]").forEach(function (btn) {
+    var targetId = btn.getAttribute("data-preset-target");
+    var input = targetId ? document.getElementById(targetId) : null;
+    if (!input) return;
+    if (!presetInputs[targetId]) {
+      presetInputs[targetId] = { input: input, botonesValor: [] };
+    }
+    if (btn.hasAttribute("data-preset-valor")) {
+      presetInputs[targetId].botonesValor.push(btn);
+    }
+    btn.addEventListener("click", function () {
+      var valAttr = btn.getAttribute("data-preset-valor");
+      var deltaAttr = btn.getAttribute("data-preset-delta");
+      var min = input.min !== "" ? Number(input.min) : -Infinity;
+      var max = input.max !== "" ? Number(input.max) : Infinity;
+      var nuevo;
+      if (valAttr !== null) {
+        nuevo = valAttr;
+      } else if (deltaAttr !== null) {
+        var delta = Number(deltaAttr);
+        var actual = input.value.trim() === "" ? 0 : Number(input.value);
+        if (Number.isNaN(actual)) actual = 0;
+        var calculado = actual + delta;
+        if (calculado < min) calculado = min;
+        if (calculado > max) calculado = max;
+        if (input.step === "1") {
+          nuevo = String(Math.round(calculado));
+        } else {
+          var redondeado = Math.round(calculado * 10) / 10;
+          nuevo = String(redondeado);
+        }
+      } else {
+        return;
+      }
+      input.value = nuevo;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+  });
+  Object.keys(presetInputs).forEach(function (targetId) {
+    var item = presetInputs[targetId];
+    function sincronizarPresets() {
+      var texto = item.input.value.trim();
+      var num = texto === "" ? NaN : Number(texto);
+      item.botonesValor.forEach(function (b) {
+        var bVal = b.getAttribute("data-preset-valor");
+        var activo = texto !== "" && !Number.isNaN(num) && Number(bVal) === num;
+        b.setAttribute("aria-pressed", activo ? "true" : "false");
+        b.classList.toggle("preset-activo", activo);
+      });
+    }
+    item.input.addEventListener("input", sincronizarPresets);
+    item.input.addEventListener("change", sincronizarPresets);
+    window.addEventListener("pageshow", sincronizarPresets);
+    sincronizarPresets();
+  });
+
+  // 11) Indicador progresivo de completitud del parte diario McLean.
+  var progresoParte = document.querySelector("[data-progreso-parte]");
+  if (progresoParte && parteEdicion) {
+    progresoParte.hidden = false;
+    var progresoTexto = progresoParte.querySelector("[data-progreso-texto]");
+    var progresoFaltantes = progresoParte.querySelector("[data-progreso-faltantes]");
+    var progresoBarra = progresoParte.querySelector("[data-progreso-barra]");
+    var progresoRelleno = progresoParte.querySelector("[data-progreso-relleno]");
+    var camposBienestar = [
+      "mclean_fatiga", "mclean_sueno", "mclean_dolor_muscular", "mclean_estres", "mclean_animo"
+    ];
+
+    function radioMarcado(nombre) {
+      var el = parteEdicion.querySelector('input[name="' + nombre + '"]:checked');
+      return el ? el.value : "";
+    }
+
+    function actualizarProgresoParte() {
+      var faltantes = [];
+      var okBienestar = camposBienestar.every(function (n) { return radioMarcado(n) !== ""; });
+      if (!okBienestar) faltantes.push("Bienestar");
+
+      var suenoEl = document.getElementById("horas_sueno");
+      var okSueno = !!(suenoEl && suenoEl.value.trim() !== "" && suenoEl.validity.valid);
+      if (!okSueno) faltantes.push("Sueño");
+
+      var entrenoVal = radioMarcado("entreno_hoy");
+      var duracionEl = document.getElementById("duracion_total_min");
+      var okEntreno = entrenoVal === "no" || (
+        entrenoVal === "si" &&
+        radioMarcado("tipo_entrenamiento_diario") !== "" &&
+        radioMarcado("rpe_diario") !== "" &&
+        !!(duracionEl && duracionEl.value.trim() !== "" && duracionEl.validity.valid)
+      );
+      if (!okEntreno) faltantes.push("Entrenamiento");
+
+      var molestiaVal = radioMarcado("hay_molestia");
+      var okMolestia = molestiaVal === "no";
+      if (molestiaVal === "si") {
+        var zonas = parteEdicion.querySelectorAll('input[name="molestia_zona"]:checked');
+        var otraChk = parteEdicion.querySelector('input[name="molestia_zona"][value="otro"]');
+        var otraTxt = document.getElementById("molestia_zona_otra");
+        var otraOk = !(otraChk && otraChk.checked) || !!(otraTxt && otraTxt.value.trim() !== "");
+        okMolestia = zonas.length > 0 && otraOk &&
+          radioMarcado("molestia_dolor") !== "" &&
+          radioMarcado("afecta_entrenamiento") !== "";
+      }
+      if (!okMolestia) faltantes.push("Molestias");
+
+      var okSintomas = radioMarcado("sintomas_enfermedad") !== "";
+      if (!okSintomas) faltantes.push("Síntomas");
+
+      var total = 5;
+      var hechos = total - faltantes.length;
+      var pct = Math.round((hechos / total) * 100);
+      if (progresoTexto) {
+        progresoTexto.textContent = hechos === total
+          ? "Parte completo (5 de 5 bloques)"
+          : "Completado: " + hechos + " de " + total + " bloques";
+      }
+      if (progresoFaltantes) {
+        progresoFaltantes.textContent = faltantes.length
+          ? "Falta: " + faltantes.join(", ")
+          : "Listo para enviar";
+      }
+      if (progresoBarra) progresoBarra.setAttribute("aria-valuenow", String(pct));
+      if (progresoRelleno) progresoRelleno.style.width = pct + "%";
+      progresoParte.classList.toggle("progreso-completo", hechos === total);
+    }
+
+    parteEdicion.addEventListener("input", actualizarProgresoParte);
+    parteEdicion.addEventListener("change", actualizarProgresoParte);
+    window.addEventListener("pageshow", actualizarProgresoParte);
+    actualizarProgresoParte();
+  }
+
+  // 12) Filtro instantáneo y búsqueda por nombre en el panel diario del entrenador.
+  function normalizarTexto(txt) {
+    return (txt || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  }
+  document.querySelectorAll("[data-lista-filtrable]").forEach(function (contenedor) {
+    var controles = contenedor.querySelector("[data-filtro-controles]");
+    var items = contenedor.querySelectorAll("[data-filtro-item]");
+    var botones = contenedor.querySelectorAll("[data-filtro-estado]");
+    var buscador = contenedor.querySelector("[data-filtro-buscar]");
+    var vacio = contenedor.querySelector("[data-filtro-vacio]");
+    if (!controles || !items.length) return;
+    controles.hidden = false;
+    var estadoActivo = "todos";
+
+    function aplicarFiltro() {
+      var q = normalizarTexto(buscador ? buscador.value.trim() : "");
+      var visibles = 0;
+      items.forEach(function (item) {
+        var nombre = normalizarTexto(item.getAttribute("data-item-nombre"));
+        var est = item.getAttribute("data-item-estado");
+        var inc = item.getAttribute("data-item-incidencia");
+        var coincideEstado =
+          estadoActivo === "todos" ||
+          (estadoActivo === "incidencia" ? inc === "si" : est === estadoActivo);
+        var coincideTexto = !q || nombre.indexOf(q) !== -1;
+        var mostrar = coincideEstado && coincideTexto;
+        item.hidden = !mostrar;
+        if (mostrar) visibles += 1;
+      });
+      if (vacio) vacio.hidden = visibles > 0;
+    }
+
+    botones.forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        estadoActivo = btn.getAttribute("data-filtro-estado") || "todos";
+        botones.forEach(function (otro) {
+          var activo = otro === btn;
+          otro.setAttribute("aria-pressed", activo ? "true" : "false");
+          otro.classList.toggle("btn-primario", activo);
+        });
+        aplicarFiltro();
+      });
+    });
+    if (buscador) {
+      buscador.addEventListener("input", aplicarFiltro);
+    }
+  });
+
+  // 13) Copiar texto al portapapeles (recordatorio de pendientes para entrenadores).
+  document.querySelectorAll("[data-copiar-texto]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var texto = btn.getAttribute("data-copiar-texto") || "";
+      var estadoId = btn.getAttribute("data-copiar-estado");
+      var estadoEl = estadoId ? document.getElementById(estadoId) : null;
+      function mostrarEstado(msg) {
+        if (!estadoEl) return;
+        estadoEl.textContent = msg;
+        window.setTimeout(function () {
+          if (estadoEl.textContent === msg) estadoEl.textContent = "";
+        }, 3000);
+      }
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        navigator.clipboard.writeText(texto).then(function () {
+          mostrarEstado("Copiado");
+        }, function () {
+          mostrarEstado("No se pudo copiar");
+        });
+      } else {
+        var aux = document.createElement("textarea");
+        aux.value = texto;
+        aux.setAttribute("readonly", "");
+        aux.style.position = "fixed";
+        aux.style.opacity = "0";
+        document.body.appendChild(aux);
+        aux.select();
+        try {
+          document.execCommand("copy");
+          mostrarEstado("Copiado");
+        } catch (_err) {
+          mostrarEstado("No se pudo copiar");
+        }
+        document.body.removeChild(aux);
+      }
+    });
   });
 })();

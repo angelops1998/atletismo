@@ -73,6 +73,32 @@ MCLEAN_ITEMS = [
     ("mclean_animo", "Humor", {1: "Muy enfadado, irritado. Desanimado", 2: "Enfadado o irritado", 3: "Menos interés en otros y/o en otras actividades de lo normal", 4: "Bien en general", 5: "Muy positivo"}),
 ]
 MCLEAN_TYPES = (("aerobico", "Aeróbico"), ("lactico", "Láctico"), ("velocidad", "Velocidad"), ("fuerza", "Fuerza"))
+DURACION_PRESETS = (30, 45, 60, 75, 90, 120)
+SUENO_PRESETS = ("6", "7", "7.5", "8", "9")
+
+
+def _ultimo_entreno(db: Session, atleta_id: int, fecha_actual: date) -> dict | None:
+    """Devuelve el entrenamiento medido más reciente del atleta en otra fecha."""
+    fila = db.execute(
+        select(ParteDiaria.duracion_total_min, ParteDiaria.tipo_entrenamiento_diario)
+        .where(
+            ParteDiaria.atleta_id == atleta_id,
+            ParteDiaria.fecha != fecha_actual,
+            ParteDiaria.entreno_hoy.is_(True),
+            ParteDiaria.duracion_total_min.is_not(None),
+        )
+        .order_by(ParteDiaria.fecha.desc())
+        .limit(1)
+    ).first()
+    if not fila:
+        return None
+    duracion_min, tipo = fila
+    tipos_map = dict(MCLEAN_TYPES)
+    return {
+        "duracion_min": duracion_min,
+        "tipo": tipo,
+        "tipo_etiqueta": tipos_map.get(tipo) if tipo else None,
+    }
 
 
 def _athlete_required(user) -> None:
@@ -437,6 +463,7 @@ def _render_form(request, user, db, *, fecha, fecha_hoy, contexto_formulario,
         ),
         "rpe_escala": rpe.RPE_ESCALA,
         "rpe_franjas": rpe.RPE_FRANJAS,
+        "sueno_presets": SUENO_PRESETS,
         "sessions_form": sessions_form,
         "delete_form": delete_form,
         "guardado": guardado,
@@ -456,6 +483,8 @@ def _render_mclean(request, user, db, *, fecha, fecha_hoy, contexto_formulario, 
                         parte=parte, form=form, errors=errors, message=message,
                         conflict=conflict, edit_state_token=edit_state_token, discard_token=discard_token),
         "mclean_items": MCLEAN_ITEMS, "session_types": MCLEAN_TYPES,
+        "duracion_presets": DURACION_PRESETS, "sueno_presets": SUENO_PRESETS,
+        "ultimo_entreno": _ultimo_entreno(db, user.id, fecha),
         "rpe_escala": rpe.RPE_ESCALA, "rpe_franjas": rpe.RPE_FRANJAS,
         "molestia_etiquetas": MOLESTIA_ETIQUETAS,
         "zonas_seleccionadas": zonas_seleccionadas,

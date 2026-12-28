@@ -10,7 +10,7 @@ from ..database import get_db
 from ..auth import get_current_user, get_current_profesor
 from ..models.asistencia import Asistencia
 from ..models.marca import Marca
-from ..services import cobranza, evolucion_atleta, exportacion_semanal, pruebas, resumen_marcas, seguimiento_diario
+from ..services import cobranza, evolucion_atleta, exportacion_semanal, parte_diaria, pruebas, resumen_marcas, seguimiento_diario
 from ..tiempo import hoy
 from ..services.fechas_registro import estado_fecha
 
@@ -51,6 +51,20 @@ async def panel(request: Request, db: Session = Depends(get_db), password: str |
     )
     reportes_entreno = [r for r in reportes if r.entreno_hoy]
     reportes_descanso = [r for r in reportes if not r.entreno_hoy]
+    duraciones_dia = [r.duracion_total_min for r in reportes_entreno if r.duracion_total_min is not None]
+    rpes_dia = [r.rpe_diario for r in reportes_entreno if r.rpe_diario is not None]
+    cargas_dia = [
+        carga for r in reportes_entreno
+        if (carga := parte_diaria.carga_diaria(r)) is not None
+    ]
+    pulso_dia = {
+        "duracion_media": round(sum(duraciones_dia) / len(duraciones_dia)) if duraciones_dia else None,
+        "duracion_n": len(duraciones_dia),
+        "rpe_medio": round(sum(rpes_dia) / len(rpes_dia), 1) if rpes_dia else None,
+        "rpe_n": len(rpes_dia),
+        "carga_media": round(sum(cargas_dia) / len(cargas_dia)) if cargas_dia else None,
+        "carga_n": len(cargas_dia),
+    }
     finanzas = cobranza.resumen_club(db)
     semana_desde, semana_hasta = exportacion_semanal.rango_semana_calendario(fecha)
 
@@ -68,6 +82,7 @@ async def panel(request: Request, db: Session = Depends(get_db), password: str |
         "reportes": reportes,
         "reportes_entreno": reportes_entreno,
         "reportes_descanso": reportes_descanso,
+        "pulso_dia": pulso_dia,
         "atletas_por_id": atletas_por_id,
         "cargados": len(reportes),
         "sin_cargar": sin_cargar,
@@ -94,6 +109,24 @@ async def inicio(request: Request, db: Session = Depends(get_db)):
     reciente = evolucion_atleta.resumen(db, user.id, fecha, dias=7, atleta=user)
     estado = cobranza.estado_cuenta(db, user)
 
+    registradas_semana = {fila["parte"].fecha for fila in reciente["historial"]}
+    semana_reciente = []
+    ultimo_pendiente = None
+    for offset in range(6, -1, -1):
+        dia = fecha - timedelta(days=offset)
+        est = estado_fecha(user, dia, fecha)
+        if est == "pre_alta":
+            etiqueta = "Anterior al alta"
+        elif est == "baja":
+            etiqueta = "No disponible"
+        else:
+            etiqueta = "Registrado" if dia in registradas_semana else "Pendiente"
+            if etiqueta == "Pendiente":
+                ultimo_pendiente = dia
+        semana_reciente.append((dia, etiqueta))
+    dias_aplicables_semana = sum(1 for _, e in semana_reciente if e in ("Registrado", "Pendiente"))
+    dias_registrados_semana = sum(1 for _, e in semana_reciente if e == "Registrado")
+
     ultimas_marcas = (db.query(Marca)
                       .filter(Marca.atleta_id == user.id)
                       .order_by(Marca.fecha.desc(), Marca.id.desc())
@@ -105,6 +138,11 @@ async def inicio(request: Request, db: Session = Depends(get_db)):
         "parte": parte,
         "reciente": reciente,
         "ultimo": reciente["historial"][-1] if reciente["historial"] else None,
+        "semana_reciente": semana_reciente,
+        "ultimo_pendiente": ultimo_pendiente,
+        "dias_aplicables_semana": dias_aplicables_semana,
+        "dias_registrados_semana": dias_registrados_semana,
+        "dias_semana": ("Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"),
         "estado_cuenta": estado,
         "marcas": ultimas_marcas,
         "pruebas": pruebas,

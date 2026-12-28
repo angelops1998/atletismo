@@ -885,6 +885,157 @@ fieldset { border: none; }
 .estados-asistencia .est-ausente:checked + label { border-color: var(--mal); background: var(--mal-tint); color: var(--mal); }
 .estados-asistencia .est-justificado:checked + label { border-color: var(--atencion); background: var(--atencion-tint); color: var(--atencion); }
 
+/* Presets rápidos (tiempos de entrenamiento y horas de sueño) */
+.presets-rapidos {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 8px;
+}
+.preset-btn {
+    min-height: 38px;
+    padding: 6px 12px;
+    font-size: 13.5px;
+    font-variant-numeric: tabular-nums;
+}
+.preset-btn.preset-activo,
+.preset-btn[aria-pressed="true"] {
+    border-color: var(--tartan);
+    background: var(--tartan-tint);
+    color: var(--tartan-texto);
+}
+.preset-ultimo {
+    border-style: dashed;
+}
+.preset-ajuste {
+    min-height: 38px;
+    padding: 6px 10px;
+    font-size: 13px;
+    background: var(--superficie-2);
+    color: var(--gris);
+    font-variant-numeric: tabular-nums;
+}
+.preset-ajuste:hover { color: var(--tinta); border-color: var(--tartan); }
+
+/* Barra de progreso del parte diario */
+.progreso-parte {
+    position: sticky;
+    top: 58px;
+    z-index: 20;
+    margin-bottom: 12px;
+    padding: 10px 14px;
+    border-radius: var(--r-sm);
+    background: rgba(27, 25, 28, .96);
+    backdrop-filter: blur(6px);
+    border: 1px solid var(--linea-fuerte);
+    box-shadow: var(--sombra);
+}
+.progreso-parte.progreso-completo {
+    border-color: #28674F;
+}
+.progreso-parte-cab {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 4px 10px;
+    font-size: 13px;
+    margin-bottom: 6px;
+}
+.progreso-barra {
+    width: 100%;
+    height: 7px;
+    border-radius: 999px;
+    background: var(--superficie-2);
+    overflow: hidden;
+}
+.progreso-barra-relleno {
+    display: block;
+    height: 100%;
+    width: 0%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--brand-crimson), var(--tartan));
+    transition: width .2s ease-out;
+}
+.progreso-parte.progreso-completo .progreso-barra-relleno {
+    background: var(--ok);
+}
+
+/* Inicio del atleta: acciones y tira semanal */
+.inicio-acciones-parte {
+    display: grid;
+    gap: 8px;
+    margin-top: 10px;
+}
+.tira-semana {
+    list-style: none;
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 6px;
+    padding: 0;
+    margin: 0;
+}
+.tira-dia {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-height: 60px;
+    padding: 6px 2px;
+    border-radius: var(--r-sm);
+    border: 1.5px solid var(--linea);
+    background: var(--superficie-2);
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+.tira-dia-nom { font-size: 11px; color: var(--tenue); font-weight: 700; text-transform: uppercase; }
+.tira-dia-num { font-size: 14px; font-weight: 800; color: var(--tinta); line-height: 1.1; }
+.tira-dia-est { font-size: 13px; font-weight: 800; line-height: 1; }
+.tira-dia-ok { border-color: #28674F; background: var(--ok-tint); }
+.tira-dia-ok .tira-dia-est { color: var(--ok); }
+.tira-dia-pendiente { border-color: #67552E; background: var(--atencion-tint); }
+.tira-dia-pendiente .tira-dia-est { color: var(--atencion); }
+.tira-dia-hoy { box-shadow: 0 0 0 2px var(--tartan); }
+.tira-dia-inactivo { opacity: .5; }
+
+/* Panel entrenador: pulso del día, filtro instantáneo y atajos en padrón */
+.pulso-dia { margin-bottom: 10px; }
+.pulso-dia-fila {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+}
+.pulso-dia-titulo { font-size: 13px; font-weight: 700; color: var(--gris); }
+.filtro-lista-dia {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--linea);
+    background: #1C1A1D;
+}
+.filtro-lista-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.filtro-lista-buscar { flex: 1 1 200px; max-width: 280px; }
+.filtro-lista-buscar input { min-height: 38px; padding: 7px 11px; font-size: 14px; }
+.filtro-lista-vacio { padding: 16px; text-align: center; }
+.filtro-lista-dia[hidden], .progreso-parte[hidden], .filtro-lista-vacio[hidden], .item[hidden] { display: none; }
+.panel-pendientes-cab .acciones { align-items: center; }
+.atajos-rapidos-atletas {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--linea);
+    font-size: 12.5px;
+}
+
 /* Bloque del parte que se muestra/oculta según la respuesta anterior */
 .condicional { display: none; }
 .condicional.abierto { display: block; }
@@ -1725,7 +1876,8 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
     .skip-link, .rail, .tabbar, .menu-movil, .barra-acciones, .acciones, .wa-flotante,
     .filtros-fecha, .filtros-barra, .filtros-presets, .filtros-panel, .filtros-avanzados,
     .comparar-selector, .exportacion-panel, .ficha-indice, .volver, .paginacion, .btn,
-    [data-imprimir], form[data-confirmar] {
+    [data-imprimir], form[data-confirmar], .filtro-lista-dia, .progreso-parte,
+    .presets-rapidos, .atajos-rapidos-atletas, [data-copiar-texto] {
         display: none !important;
     }
     body { background: #fff; color: #171516; }

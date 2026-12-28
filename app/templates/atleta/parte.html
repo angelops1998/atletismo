@@ -85,9 +85,23 @@
         <div class="card-body">
             <div class="campo">
                 <label for="horas_sueno">Horas de sueño por noche</label>
+                {% set sueno_actual = dato('horas_sueno')|trim %}
+                <div class="presets-rapidos" role="group" aria-label="Horas de sueño frecuentes">
+                    {% for h in sueno_presets %}
+                    <button type="button" class="btn btn-sm preset-btn"
+                            data-preset-target="horas_sueno" data-preset-valor="{{ h }}"
+                            aria-pressed="{{ 'true' if sueno_actual == h else 'false' }}">{{ h }} h</button>
+                    {% endfor %}
+                    <button type="button" class="btn btn-sm preset-ajuste"
+                            data-preset-target="horas_sueno" data-preset-delta="-0.5"
+                            aria-label="Restar media hora de sueño">-0.5 h</button>
+                    <button type="button" class="btn btn-sm preset-ajuste"
+                            data-preset-target="horas_sueno" data-preset-delta="0.5"
+                            aria-label="Sumar media hora de sueño">+0.5 h</button>
+                </div>
                 <input type="number" id="horas_sueno" name="horas_sueno" step="0.1"
                        min="0" max="24" inputmode="decimal" required
-                       value="{{ dato('horas_sueno') }}" placeholder="7.5">
+                       value="{{ sueno_actual }}" placeholder="7.5">
                 <p class="ayuda">Ejemplo: 7,5 o 7.5. Rango permitido: 0 a 24 horas.</p>
             </div>
         </div>
